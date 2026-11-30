@@ -167,6 +167,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- DECKOS: Settings › Updates and the Store install DeckOS and emulator updates through Android's installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- DECKOS: Properties › Delete / Hide asks Android to uninstall an app (its own confirm dialog) -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- DECKOS: in-game layer (notification, performance overlay over games) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

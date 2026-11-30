@@ -88,6 +88,13 @@ public:
     /// (seconds), otherwise a full scan. Settings > Library > "Reload all games" forces a full scan.
     Q_INVOKABLE void refreshLibrary();
 
+    /// DECKOS: Properties › Delete / Hide. What deleting the game means: { kind: "app" (an Android app:
+    /// uninstalled), "files" (its ROM files / game folder are deleted) or "none", package, paths: [...] }
+    Q_INVOKABLE QVariantMap gameDeleteInfo(QObject* game) const;
+    /// uninstalls the app (Android's own dialog; the library reloads when DeckOS is back) or deletes the
+    /// game's files and rescans its system. "" when done / asked, else what went wrong
+    Q_INVOKABLE QString deleteGame(QObject* game);
+
     /// The game's own screenshots, newest first: RetroArch's (named after the ROM, next to it or in
     /// RetroArch's screenshots folder) and DeckOS's (<config>/deckos/screenshots/<rom name>/).
     /// Each entry: { url, time (ms since epoch) }. At most `limit`.
@@ -140,6 +147,7 @@ private:
     Trophies* const m_trophies;
     Permissions* const m_permissions;
     bool m_started = false;
+    bool m_refresh_on_return = false; // an app is being uninstalled: reload the library when DeckOS is back
 };
 
 } // namespace deckos

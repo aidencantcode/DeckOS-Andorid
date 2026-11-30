@@ -321,7 +321,7 @@ Timer {
                 console.info("DeckOS: test hook opens " + g.title)
                 root.pendingGameTab = parts.length > 1 ? parts[1] : ""
                 root.currentGame = g
-                root.openPage(root.pendingGameTab === "goldberg" ? 14 : 8) // Properties › GoldBerg, or the game page
+                root.openPage(root.pendingGameTab === "goldberg" || root.pendingGameTab === "hide" ? 14 : 8) // Properties › GoldBerg / Delete & Hide, or the game page
                 return
             }
         }

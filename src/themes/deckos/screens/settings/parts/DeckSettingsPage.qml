@@ -7,7 +7,7 @@
 //   { type: "section", label }                          - heading, skipped by navigation
 //   { type: "toggle",  label, desc, value(), toggle() }  - on/off switch
 //   { type: "choice",  label, desc, value(), next(), prev() }  - Left/Right (or A) cycles the value
-//   { type: "button",  label, desc, value(), activate(), accent } - A runs it; value() = text on the right
+//   { type: "button",  label, desc, value(), activate(), accent, danger (red) } - A runs it; value() = text on the right
 //   { type: "info",    label, desc, value() }            - read-only text
 // value may also be a plain value instead of a function
 // optional on every row: enabled() -> bool (greyed out and ignored when false)
@@ -224,7 +224,7 @@ Item {
                                 id: labelText
                                 width: Math.min(implicitWidth, parent.width - (tagRow.width > 0 ? tagRow.width + 16 : 0))
                                 text: row.label
-                                color: row.accent ? "#1a9fff" : "white"
+                                color: row.danger ? "#ff5a52" : row.accent ? "#1a9fff" : "white"
                                 font.pixelSize: 30
                                 font.family: bold.name
                                 elide: Text.ElideRight

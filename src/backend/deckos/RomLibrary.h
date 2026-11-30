@@ -58,7 +58,7 @@ std::vector<ScannedSystem> scan_rom_folders(const Catalog&, const QStringList& r
 /// (system id -> sub-folder levels, 0 = only the system's folder) limit how deep each is looked through
 /// (default: DEFAULT_SCAN_DEPTH levels)
 std::vector<ScannedSystem> scan_rom_folders(const Catalog&, const QStringList& rom_roots, const QSet<QString>& only_systems,
-                                            const std::map<QString, QString>& links, ScanProgress* progress = nullptr,
+                                            const std::map<QString, QStringList>& links, ScanProgress* progress = nullptr,
                                             const std::map<QString, int>& depths = std::map<QString, int>());
 constexpr int DEFAULT_SCAN_DEPTH = 3;
 constexpr int MAX_SCAN_DEPTH = 6;
@@ -105,6 +105,10 @@ public:
     /// Settings > Collections: the system's games come from this folder only (empty = the folders found
     /// by name in the ROM folders again). Rescans that system.
     Q_INVOKABLE void linkFolder(const QString& systemId, const QString& folder);
+    /// DECKOS: more than one folder per system (Settings › Systems); the first one picked keeps the
+    /// folders found by name. Rescans that system.
+    Q_INVOKABLE void addFolder(const QString& systemId, const QString& folder);
+    Q_INVOKABLE void removeFolder(const QString& systemId, const QString& folder);
     /// Settings > Emulators > Scan installed emulators: the catalog's emulators installed on the device,
     /// found without any ROM folder: [{ name, package, systems: [system names] }], by name
     Q_INVOKABLE QVariantList installedEmulators();
@@ -116,6 +120,9 @@ public:
     Q_INVOKABLE QString addSystem(const QString& presetId);
     /// a new system of the user's own (no file types or emulator yet); returns its id
     Q_INVOKABLE QString addCustomSystem(const QString& name);
+    /// DECKOS: a child of a system: its games join the parent's collection, from their own folders with
+    /// their own emulator (e.g. Peanuts Native for a Switch folder of .nup games); returns its id
+    Q_INVOKABLE QString addChildSystem(const QString& parentId, const QString& name);
     /// takes a system out of Settings › Systems (a custom one is deleted; its games go with it)
     Q_INVOKABLE void removeSystem(const QString& systemId);
     /// everything Settings › Systems shows and edits for one system (see systemsList() for the basics):
@@ -178,7 +185,7 @@ private:
         QString command;    // custom command, empty = the emulator's
         int games = 0;
         QStringList folders;
-        QString link;       // the folder picked for it (linkFolder), empty = found by name
+        QStringList links;  // the folders picked for it (Settings › Systems), empty = found by name
         // DECKOS: Settings › Systems
         QString name;         // shown name, empty = the catalog's
         QString icon;         // an image for Settings › Systems
@@ -222,6 +229,8 @@ private:
     QString displayName(const CatalogSystem&) const;
     /// DECKOS: a custom system's entry in m_custom_systems (-1 if not custom)
     int customIndex(const QString& systemId) const;
+    /// DECKOS: a child system's parent id ("" if it isn't one)
+    QString parentOf(const QString& systemId) const;
     void applyCustomSystems();
 };
 

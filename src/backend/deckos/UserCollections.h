@@ -44,7 +44,16 @@ public:
     /// after a scan, before ApiObject::setGameData: the user's collections joined in (new ones made,
     /// existing ones extended), renamed ones renamed, hidden ones taken out of `collections` (their games
     /// keep them), `collections` kept sorted
-    void apply(std::vector<model::Collection*>& collections, const std::vector<model::Game*>& games);
+    /// DECKOS: hidden games (Properties › Delete / Hide) are taken out of `games` and every collection here
+    void apply(std::vector<model::Collection*>& collections, std::vector<model::Game*>& games);
+
+    /// DECKOS: hides a game from the whole library (kept in collections.json by its key, with its title and
+    /// system to list it in Settings › Library › Hidden apps); the library reloads
+    Q_INVOKABLE bool hideGame(QObject* game);
+    /// shows it again (by its key, from hiddenGames()); the library reloads
+    Q_INVOKABLE void unhideGame(const QString& key);
+    /// [{ key, title, collection }], by title
+    Q_INVOKABLE QVariantList hiddenGames() const;
 
     /// Settings > Collections: every collection, hidden ones too, by name: { name, count, hidden,
     /// shortName (a ROM-folder collection's system id), user (made in DeckOS, not by the library) }
@@ -83,6 +92,8 @@ signals:
     /// a collection was hidden, shown or renamed (Settings > Collections)
     void listChanged();
     void iconsChanged();
+    /// a game was hidden or shown again: the library has to reload
+    void hiddenGamesChanged();
 
 private:
     struct Entry {
@@ -102,6 +113,8 @@ private:
     const QString m_path;
     std::vector<Entry> m_entries;
     QStringList m_hidden_names;                         // saved
+    struct HiddenGame { QString key, title, collection; };
+    std::vector<HiddenGame> m_hidden_games;             // saved
     QMap<QString, QString> m_renames;                   // a library collection's own name -> the user's
     std::vector<QPointer<model::Collection>> m_hidden;  // the hidden ones since the last apply()
     QSet<QString> m_library_names;                      // the library's own names (lower case), last apply()

@@ -3,6 +3,22 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**Several folders per system, child systems, and Delete / Hide for games and apps.**
+- **In-game menu:** the Performance slider's labels ("Standard" at the left end) aren't cut off any more.
+- **Settings › Systems:**
+  - **Several folders per system:** "+ Add a folder" as often as you like (SD card, internal storage...). Each folder is listed; press A on one to stop reading it. "Use the folders found by name" goes back to automatic.
+  - **Child systems:** in a system, **Add child system** makes a system whose games join the parent's collection but come from their own folders and start with their own emulator. Example: a Switch child aimed at your Peanuts Native folder, so `.nup` games sit in the same Switch collection as your Eden / Lemon games.
+    - A child starts with the parent's emulators and file types, and you can change both. It also has "Your own emulator" for any app.
+    - Children are listed under their parent (↳). Deleting a system deletes its children too.
+  - "Take it off this list" is now **Delete system**, in red.
+  - Settings › Collections › a system's "Games folder…" now adds a folder instead of replacing the folder.
+- **Properties › Delete / Hide** (new, red, always the last tab):
+  - **Hide from DeckOS:** the game or app leaves the library and every collection. Nothing is deleted.
+  - **Delete:**
+    - An Android app gets Android's own uninstall dialog, and the library reloads when you're back.
+    - A game's ROM file or game folder is deleted from storage, then its system is rescanned.
+    - Press A twice to delete: the first press asks you to confirm.
+- **Settings › Library › Hidden apps** (new, at the bottom): your hidden games and apps, and your hidden collections. Press A on one to show it again.
 
 ## 0.1.9 — 2026-11-30
 **Systems, offline Steam achievements with GoldBerg, PlayStation trophies, and every permission in one place.**

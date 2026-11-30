@@ -447,3 +447,21 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
   - Reading GoldBerg's default AppData saves inside Winlator with root: per-fork and per-container paths, fragile.
   - Bundling GoldBerg's DLLs in the APK: licensing obligations and staleness.
   - Generating lists through Steam's network login (gbe_fork's generate_emu_config): needs the owner's Steam account; not done.
+
+## 2026-11-30 — Several folders per system, child systems, Delete / Hide (0.1.95)
+- **Version:** the owner asked for this build to be **0.1.95**, with 0.2.0 next (themes and customization). `tools/ship.ps1` got `-Build N` to set the build number; it must be above the last one.
+- **Folders:** a system's picked folder became a list (`links` in `rom_library.json`; the old `link` string is still read).
+  - The first folder added keeps the folders found by name, as picked ones.
+  - Removing the last folder leaves `"-"` ("no folder"), so the system doesn't fall back to finding folders by name. The scan skips it as a folder that doesn't exist.
+- **Child systems:** a custom system with a `parent` field.
+  - It starts with copies of the parent's file types and resolved emulators (so the user can pick among them), has no folder names of its own, and reads only its picked folders.
+  - Its metadata file names the parent's collection (Pegasus merges collections that share a name). It writes no `shortname` or collection-wide `launch:`; every game gets its own `launch:` line, so the parent's command never applies to the child's games.
+  - There are no grandchildren. Deleting a system deletes its children.
+  - Alternative rejected: per-folder emulators on one system. That needs a new data model and a UI on every folder; a child reuses everything a system already has (emulator, file types, sub-folder depth, achievements).
+- **Hidden games:** kept in `collections.json` (`hiddenGames`, by `GameOverrides::keyFor` with the title and collection for the list).
+  - `UserCollections::apply` takes them out of the scanned games and every collection before the library reaches the theme, and deletes them (nothing else holds them yet). Collections left empty go too.
+  - Hiding or showing a game again reloads the library from the cache.
+- **Delete:**
+  - An Android app gets `Intent.ACTION_DELETE` (Android's own confirm dialog; needs `REQUEST_DELETE_PACKAGES`), falling back to the app's settings page. The library reloads when DeckOS is back in front.
+  - A ROM's files are deleted with `QFile::remove`. A game folder is deleted recursively, never when it is or holds a ROM folder or a system's folder, or is less than three levels deep. The game's system is then rescanned.
+  - Delete needs a second press of A in the page.

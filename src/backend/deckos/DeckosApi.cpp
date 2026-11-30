@@ -25,6 +25,12 @@
 #include "model/gaming/Collection.h"
 #include "model/gaming/GameFile.h"
 #include "Paths.h"
+#include "Log.h"
+
+#ifdef Q_OS_ANDROID
+#include <QtAndroidExtras/QAndroidJniObject>
+#endif
+#include <algorithm>
 
 #include <QDateTime>
 #include <QGuiApplication>
@@ -64,12 +70,19 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
         if (changed > 0)
             emit libraryRefreshRequested();
     });
+    // DECKOS: a game hidden or shown again (Properties âº Delete / Hide, Settings âº Library âº Hidden apps)
+    connect(m_collections, &UserCollections::hiddenGamesChanged, this, &DeckosApi::libraryRefreshRequested);
     // Home's shelves: a session's play time is in once it has ended
     connect(m_ingame, &InGame::sessionEnded, m_stats, &LibraryStats::invalidate);
     // Updates: an installer that just finished, or "Install unknown apps" just allowed
     connect(qApp, &QGuiApplication::applicationStateChanged, m_updates, [this](Qt::ApplicationState s) {
         if (s == Qt::ApplicationActive)
             m_updates->onAppActive();
+        // DECKOS: back from Android's uninstall dialog (Properties › Delete / Hide)
+        if (s == Qt::ApplicationActive && m_refresh_on_return) {
+            m_refresh_on_return = false;
+            emit libraryRefreshRequested();
+        }
     });
 }
 
@@ -386,6 +399,91 @@ void DeckosApi::setGameEmulator(QObject* obj, const QString& emulator_id)
     const CatalogEmulator* emu = sys ? sys->emulator(emulator_id) : nullptr;
     if (emu)
         setGameLaunchCommand(game, launch_command(*emu));
+}
+
+
+// --- DECKOS: Properties > Delete / Hide -----------------------------------------------------------------
+
+namespace {
+QString app_package(const model::Game& game)
+{
+    for (const model::GameFile* f : game.filesModel()->entries())
+        if (f->uri().startsWith(QLatin1String("android:")))
+            return f->uri().mid(8);
+    return QString();
+}
+} // namespace
+
+QVariantMap DeckosApi::gameDeleteInfo(QObject* obj) const
+{
+    QVariantMap out { { QStringLiteral("kind"), QStringLiteral("none") } };
+    auto game = qobject_cast<model::Game*>(obj);
+    if (!game)
+        return out;
+    const QString package = app_package(*game);
+    if (!package.isEmpty()) {
+        out.insert(QStringLiteral("kind"), QStringLiteral("app"));
+        out.insert(QStringLiteral("package"), package);
+        return out;
+    }
+    QStringList paths;
+    for (const model::GameFile* f : game->filesModel()->entries())
+        if (!f->path().isEmpty() && f->fileinfo().exists())
+            paths << f->fileinfo().absoluteFilePath();
+    if (!paths.isEmpty()) {
+        out.insert(QStringLiteral("kind"), QStringLiteral("files"));
+        out.insert(QStringLiteral("paths"), paths);
+    }
+    return out;
+}
+
+QString DeckosApi::deleteGame(QObject* obj)
+{
+    auto game = qobject_cast<model::Game*>(obj);
+    if (!game)
+        return tr("This game isn't there any more");
+    const QVariantMap info = gameDeleteInfo(game);
+    const QString kind = info.value(QStringLiteral("kind")).toString();
+    if (kind == QLatin1String("app")) {
+#ifdef Q_OS_ANDROID
+        QAndroidJniObject::callStaticMethod<void>("com/deckos/ingame/Permissions", "uninstall", "(Ljava/lang/String;)V",
+            QAndroidJniObject::fromString(info.value(QStringLiteral("package")).toString()).object<jstring>());
+        m_refresh_on_return = true;
+        return QString();
+#else
+        return tr("Apps can only be uninstalled on Android");
+#endif
+    }
+    if (kind != QLatin1String("files"))
+        return tr("This game has no files DeckOS can delete");
+
+    // never a ROM folder itself, or a folder that holds one
+    QStringList protected_dirs = m_library->romFolders();
+    for (const QVariant& s : m_library->systemsList()) {
+        protected_dirs += s.toMap().value(QStringLiteral("links")).toStringList();
+        protected_dirs += s.toMap().value(QStringLiteral("folders")).toStringList();
+    }
+    const QString system = m_library->systemIdForGame(game);
+    QStringList failed;
+    for (const QString& path : info.value(QStringLiteral("paths")).toStringList()) {
+        const QFileInfo fi(path);
+        if (fi.isDir()) {
+            const QString clean = QDir::cleanPath(fi.absoluteFilePath());
+            const bool risky = clean.count(QLatin1Char('/')) < 3 || std::any_of(protected_dirs.cbegin(), protected_dirs.cend(),
+                [&clean](const QString& d) { const QString p = QDir::cleanPath(d); return p == clean || p.startsWith(clean + QLatin1Char('/')); });
+            if (risky || !QDir(clean).removeRecursively())
+                failed << fi.fileName();
+        }
+        else if (!QFile::remove(path)) {
+            failed << fi.fileName();
+        }
+    }
+    Log::info(LOGMSG("DeckOS: deleted the files of `%1`%2").arg(game->title(), failed.isEmpty() ? QString() : QStringLiteral(" (not all)")));
+    if (!system.isEmpty())
+        m_library->scan({ system });
+    else
+        emit libraryRefreshRequested();
+    return failed.isEmpty() ? QString() : tr("Couldn't delete: %1").arg(failed.join(QStringLiteral(", ")));
 }
 
 } // namespace deckos

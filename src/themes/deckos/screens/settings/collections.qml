@@ -91,14 +91,15 @@ DeckSettingsPage {
             r.push({ type: "info", label: "Games folder", desc: "Android apps are found by DeckOS itself, not in a folder",
                      value: "Installed apps" })
         } else if (sys) {
-            r.push({ type: "button", label: "Games folder…",
-                     desc: sys.link !== "" ? "Only this folder is read for " + sys.name
-                                           : "Found by name in your ROM folders: " + (sys.folders.length ? sys.folders.join(", ") : "none"),
-                     value: sys.link !== "" ? sys.link : "Automatic",
+            var picked = sys.links.filter(function (f) { return f !== "-" })
+            r.push({ type: "button", label: "Add a games folder…",
+                     desc: sys.links.length > 0 ? "Read for " + sys.name + ": " + (picked.length ? picked.join(", ") : "no folder") + "  ·  remove folders in Settings › Systems"
+                                                : "Found by name in your ROM folders: " + (sys.folders.length ? sys.folders.join(", ") : "none"),
+                     value: sys.links.length > 0 ? (picked.length === 1 ? "1 folder" : picked.length + " folders") : "Automatic",
                      activate: function () { folderPicker.systemId = sys.id; folderPicker.open() } })
-            if (sys.link !== "")
+            if (sys.links.length > 0)
                 r.push({ type: "button", label: "Use the folders found by name",
-                         desc: "Forget the folder picked above",
+                         desc: "Forget the folders picked",
                          activate: function () { collectionsPage.lib.linkFolder(sys.id, ""); collectionsPage.message = "Rescanning " + sys.name + "…" } })
         } else {
             r.push({ type: "info", label: "Games folder",
@@ -134,7 +135,7 @@ DeckSettingsPage {
         title: "Games folder"
         hint: "Open folders with A, go back with B. Choose \"Use this folder\" in the folder that holds this system's games."
         onPicked: {
-            collectionsPage.lib.linkFolder(systemId, path)
+            collectionsPage.lib.addFolder(systemId, path)
             collectionsPage.message = "Rescanning with " + path + "…"
             goToZone(1)
         }

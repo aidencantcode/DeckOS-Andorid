@@ -157,6 +157,7 @@
         <file>deckos/screens/gamedata/details.qml</file>
         <file>deckos/screens/gamedata/files.qml</file>
         <file>deckos/screens/gamedata/goldberg.qml</file>
+        <file>deckos/screens/gamedata/hide.qml</file>
         <file>deckos/screens/gamedata/shortcut.qml</file>
         <file>deckos/screens/gamemenu.qml</file>
         <file>deckos/screens/home.qml</file>
@@ -175,6 +176,7 @@
         <file>deckos/screens/settings/emulators.qml</file>
         <file>deckos/screens/settings/general.qml</file>
         <file>deckos/screens/settings/goldberg.qml</file>
+        <file>deckos/screens/settings/hidden.qml</file>
         <file>deckos/screens/settings/highcontrast.qml</file>
         <file>deckos/screens/settings/ingame.qml</file>
         <file>deckos/screens/settings/updates.qml</file>

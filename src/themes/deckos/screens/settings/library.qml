@@ -188,6 +188,13 @@ DeckSettingsPage {
         r.push({ type: "button", label: "Scraping…",
                  desc: "Scrape and re-scrape artwork, the sources and the API keys",
                  activate: function () { if (theme) theme.openSettingsPage("settings/scraping.qml") } })
+
+        // DECKOS: games hidden from Properties › Delete / Hide, and hidden collections
+        r.push({ type: "section", label: "Hidden" })
+        var hiddenCount = (typeof deckos !== "undefined" && deckos) ? deckos.collections.hiddenGames().length : 0
+        r.push({ type: "button", label: "Hidden apps…", value: hiddenCount > 0 ? String(hiddenCount) : "",
+                 desc: "Games, apps and collections you hid from DeckOS - show them again",
+                 activate: function () { if (theme) theme.openSettingsPage("settings/hidden.qml") } })
         return r
     }
 

@@ -69,6 +69,8 @@ private slots:
     void catalog_patches_and_types();
     void real_catalog();
     void scan_game_folders();
+    void scan_linked_folders();
+    void scan_child_system();
 
 private:
     QTemporaryDir m_dir;
@@ -248,6 +250,47 @@ void test_RomLibrary::scan_game_folders()
     QCOMPARE(ps3->folderGames.size(), 2);
     QCOMPARE(deckos::game_titles(ps3->files, ps3->folderGames), (QStringList {
         QStringLiteral("Demon's Souls"), QStringLiteral("Loose Game"), QStringLiteral("Ratchet v1.02") }));
+}
+
+void test_RomLibrary::scan_linked_folders()
+{
+    // several folders picked for one system; "-" (no folder) is skipped; the folder found by name isn't read
+    QTemporaryDir roms, card, internal;
+    touch(roms.filePath(QStringLiteral("snes/By Name.sfc")));
+    touch(card.filePath(QStringLiteral("A (USA).sfc")));
+    touch(internal.filePath(QStringLiteral("more/B (USA).sfc")));
+    const deckos::Catalog catalog(m_catalog_path);
+    std::map<QString, QStringList> links;
+    links[QStringLiteral("snes")] = QStringList { QStringLiteral("-"), card.path(), internal.path() };
+    const auto result = deckos::scan_rom_folders(catalog, { roms.path() }, {}, links);
+    const deckos::ScannedSystem* snes = find(result, QStringLiteral("snes"));
+    QVERIFY(snes);
+    QStringList found = names(snes->files);
+    found.sort();
+    QCOMPARE(found, (QStringList { QStringLiteral("A (USA).sfc"), QStringLiteral("B (USA).sfc") }));
+}
+
+void test_RomLibrary::scan_child_system()
+{
+    // a child system (no folder names of its own) reads only its picked folder; its parent keeps its own
+    const QString extra = m_dir.filePath(QStringLiteral("child.json"));
+    touch(extra,
+        "{\"systems\": [{\"id\": \"child-snes-hacks\", \"name\": \"Hacks\", \"shortName\": \"Hacks\", \"parent\": \"snes\","
+        "  \"folders\": [], \"extensions\": [\"sfc\"], \"emulators\": []}]}");
+    deckos::Catalog catalog(m_catalog_path);
+    catalog.merge(extra);
+    QTemporaryDir roms, hacks;
+    touch(roms.filePath(QStringLiteral("snes/Real.sfc")));
+    touch(hacks.filePath(QStringLiteral("Hack.sfc")));
+    std::map<QString, QStringList> links;
+    links[QStringLiteral("child-snes-hacks")] = QStringList { hacks.path() };
+    const auto result = deckos::scan_rom_folders(catalog, { roms.path() }, {}, links);
+    const deckos::ScannedSystem* snes = find(result, QStringLiteral("snes"));
+    const deckos::ScannedSystem* child = find(result, QStringLiteral("child-snes-hacks"));
+    QVERIFY(snes);
+    QVERIFY(child);
+    QCOMPARE(names(snes->files), QStringList { QStringLiteral("Real.sfc") });
+    QCOMPARE(names(child->files), QStringList { QStringLiteral("Hack.sfc") });
 }
 
 void test_RomLibrary::scan_finds_systems_and_games()

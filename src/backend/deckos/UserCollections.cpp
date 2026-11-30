@@ -8,6 +8,7 @@
 #include "Paths.h"
 #include "model/Api.h"
 #include "model/gaming/Collection.h"
+#include "model/gaming/CollectionListModel.h"
 #include "model/gaming/Game.h"
 
 #include <QDir>
@@ -147,6 +148,12 @@ void UserCollections::load()
         if (!v.toString().isEmpty())
             m_hidden_names << v.toString();
     }
+    for (const QJsonValue& v : root.value(QStringLiteral("hiddenGames")).toArray()) {
+        const QJsonObject o = v.toObject();
+        const QString key = o.value(QStringLiteral("key")).toString();
+        if (!key.isEmpty())
+            m_hidden_games.push_back({ key, o.value(QStringLiteral("title")).toString(), o.value(QStringLiteral("collection")).toString() });
+    }
     const QJsonObject renames = root.value(QStringLiteral("renames")).toObject();
     for (auto it = renames.begin(); it != renames.end(); ++it) {
         if (!it.key().isEmpty() && !it.value().toString().isEmpty())
@@ -199,8 +206,15 @@ bool UserCollections::save() const
             { QStringLiteral("custom"), it.value().custom },
         });
     }
+    QJsonArray hidden_games;
+    for (const HiddenGame& h : m_hidden_games) {
+        hidden_games.append(QJsonObject {
+            { QStringLiteral("key"), h.key }, { QStringLiteral("title"), h.title }, { QStringLiteral("collection"), h.collection },
+        });
+    }
     const QJsonObject root {
         { QStringLiteral("version"), 1 },
+        { QStringLiteral("hiddenGames"), hidden_games },
         { QStringLiteral("collections"), list },
         { QStringLiteral("hidden"), QJsonArray::fromStringList(m_hidden_names) },
         { QStringLiteral("renames"), renames },
@@ -260,9 +274,38 @@ QString UserCollections::originalName(const QString& name) const
     return m_library_names.contains(name.toLower()) ? name : QString();
 }
 
-void UserCollections::apply(std::vector<model::Collection*>& collections, const std::vector<model::Game*>& games)
+void UserCollections::apply(std::vector<model::Collection*>& collections, std::vector<model::Game*>& games)
 {
     const QMutexLocker lock(&m_lock);
+
+    // DECKOS: hidden games leave the library altogether (the scan made them; nothing else holds them yet)
+    if (!m_hidden_games.empty()) {
+        QSet<QString> hidden_keys;
+        for (const HiddenGame& h : m_hidden_games)
+            hidden_keys.insert(h.key);
+        std::vector<model::Game*> gone;
+        const auto new_end = std::remove_if(games.begin(), games.end(), [&](model::Game* game) {
+            const bool hide = hidden_keys.contains(GameOverrides::keyFor(*game));
+            if (hide)
+                gone.push_back(game);
+            return hide;
+        });
+        games.erase(new_end, games.end());
+        if (!gone.empty()) {
+            for (model::Collection* const coll : collections)
+                coll->removeGames(gone);
+            const auto empty_end = std::remove_if(collections.begin(), collections.end(), [](model::Collection* coll) {
+                const bool empty = !coll->gameList() || coll->gameList()->count() == 0;
+                if (empty)
+                    delete coll;
+                return empty;
+            });
+            collections.erase(empty_end, collections.end());
+            for (model::Game* const game : gone)
+                delete game;
+            Log::info(LOGTAG, LOGMSG("%1 hidden games left out").arg(gone.size()));
+        }
+    }
     m_hidden.clear();
     m_library_names.clear();
     for (model::Collection* const coll : collections)
@@ -569,6 +612,64 @@ bool UserCollections::remove(QObject* obj, const QString& name)
     Log::info(LOGTAG, LOGMSG("`%1` taken out of your collection `%2`").arg(game->title(), coll_name));
     emit changed(game);
     return true;
+}
+
+} // namespace deckos
+
+
+namespace deckos {
+// --- DECKOS: hidden games (Properties > Delete / Hide) --------------------------------------------------
+
+bool UserCollections::hideGame(QObject* obj)
+{
+    auto game = qobject_cast<model::Game*>(obj);
+    if (!game)
+        return false;
+    const QString key = GameOverrides::keyFor(*game);
+    if (key.isEmpty())
+        return false;
+    {
+        const QMutexLocker lock(&m_lock);
+        for (const HiddenGame& h : m_hidden_games)
+            if (h.key == key)
+                return true;
+        const auto& colls = game->collectionsModel()->entries();
+        m_hidden_games.push_back({ key, game->title(), colls.empty() ? QString() : colls.front()->name() });
+        save();
+    }
+    Log::info(LOGTAG, LOGMSG("`%1` hidden").arg(game->title()));
+    emit hiddenGamesChanged();
+    return true;
+}
+
+void UserCollections::unhideGame(const QString& key)
+{
+    {
+        const QMutexLocker lock(&m_lock);
+        const auto it = std::remove_if(m_hidden_games.begin(), m_hidden_games.end(),
+                                       [&key](const HiddenGame& h) { return h.key == key; });
+        if (it == m_hidden_games.end())
+            return;
+        m_hidden_games.erase(it, m_hidden_games.end());
+        save();
+    }
+    emit hiddenGamesChanged();
+}
+
+QVariantList UserCollections::hiddenGames() const
+{
+    const QMutexLocker lock(&m_lock);
+    std::vector<HiddenGame> list = m_hidden_games;
+    std::sort(list.begin(), list.end(), [](const HiddenGame& a, const HiddenGame& b) {
+        return QString::localeAwareCompare(a.title, b.title) < 0;
+    });
+    QVariantList out;
+    for (const HiddenGame& h : list) {
+        out.append(QVariantMap {
+            { QStringLiteral("key"), h.key }, { QStringLiteral("title"), h.title }, { QStringLiteral("collection"), h.collection },
+        });
+    }
+    return out;
 }
 
 } // namespace deckos

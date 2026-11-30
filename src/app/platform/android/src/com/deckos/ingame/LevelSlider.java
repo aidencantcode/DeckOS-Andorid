@@ -106,7 +106,10 @@ final class LevelSlider extends View {
             paint.setColor(i <= level ? Ui.BLUE : Color.rgb(0x5d, 0x66, 0x72));
             c.drawRect(x - 1.5f * u, cy + 6 * u, x + 1.5f * u, cy + 14 * u, paint);
             paint.setColor(i == level ? Color.WHITE : Ui.DIM);
-            c.drawText(LABELS[i], x, cy + 28 * u, paint);
+            // DECKOS: kept inside the slider ("Standard" at the left end was cut off)
+            float half = paint.measureText(LABELS[i]) / 2f;
+            float tx = Math.max(half, Math.min(getWidth() - half, x));
+            c.drawText(LABELS[i], tx, cy + 28 * u, paint);
         }
 
         // knob (with a focus ring while the controller is on it)

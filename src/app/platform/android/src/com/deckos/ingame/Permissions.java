@@ -65,6 +65,14 @@ public final class Permissions {
         }
     }
 
+    /** DECKOS: Properties › Delete / Hide: Android's own "Uninstall this app?" dialog (its app page if that fails) */
+    public static void uninstall(String pkg) {
+        Activity a = activity();
+        if (a == null || pkg == null || pkg.isEmpty()) return;
+        Uri uri = Uri.parse("package:" + pkg);
+        open(a, new Intent(Intent.ACTION_DELETE, uri), new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri));
+    }
+
     private static Intent appDetails(Context ctx) {
         return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
     }

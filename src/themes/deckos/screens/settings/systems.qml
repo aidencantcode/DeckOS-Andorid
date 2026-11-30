@@ -62,8 +62,17 @@ DeckSettingsPage {
                  desc: "A DeckOS system (Steam, Switch, PlayStation 2...) or one of your own",
                  activate: function () { sysPage.view = "add"; sysPage.activeItemIndex = 0 } })
         if (message !== "") r.push({ type: "info", label: message })
-        var list = lib ? lib.systems.slice() : []
-        list.sort(function (a, b) { return a.name.localeCompare(b.name) })
+        var all = lib ? lib.systems.slice() : []
+        all.sort(function (a, b) { return a.name.localeCompare(b.name) })
+        // DECKOS: child systems right under their parent
+        var list = [], ids = {}
+        for (var a = 0; a < all.length; a++) ids[all[a].id] = true
+        for (var p = 0; p < all.length; p++) {
+            if (all[p].parent && ids[all[p].parent]) continue
+            list.push(all[p])
+            for (var c = 0; c < all.length; c++)
+                if (all[c].parent === all[p].id) list.push(all[c])
+        }
         r.push({ type: "section", label: list.length > 0 ? "Your systems  ·  " + list.length : "Your systems" })
         if (list.length === 0) {
             r.push({ type: "info", label: "No systems yet",
@@ -72,10 +81,11 @@ DeckSettingsPage {
         for (var i = 0; i < list.length; i++) {
             (function (s) {
                 var tags = []
-                if (s.custom) tags.push({ text: "Custom", color: "#5A4A8A" })
+                if (s.parent) tags.push({ text: "Child system", color: "#2E5A7A" })
+                else if (s.custom) tags.push({ text: "Custom", color: "#5A4A8A" })
                 if (s.games === 0) tags.push({ text: "No games yet", color: "#3D4450" })
                 else if (s.emulatorName && !s.installed && s.customCommand === "") tags.push({ text: "Not installed", color: "#8A5A1E" })
-                r.push({ type: "button", systemId: s.id, label: s.name,
+                r.push({ type: "button", systemId: s.id, label: (s.parent ? "↳  " : "") + s.name,
                          icon: sysPage.fileUrl(s.icon), letter: (s.shortName || s.name || "?").charAt(0).toUpperCase(),
                          tags: tags,
                          desc: (s.games === 1 ? "1 game" : s.games + " games")
@@ -143,14 +153,29 @@ DeckSettingsPage {
             r.push({ type: "button", label: "Remove the icon", activate: function () { sysPage.lib.setSystemIcon(s.id, "") } })
 
         r.push({ type: "section", label: "Games" })
-        r.push({ type: "button", label: "Games folder",
-                 value: s.link !== "" ? s.link.split("/").pop() : "Found by name",
-                 desc: s.link !== "" ? s.link
-                       : (s.folders.length > 0 ? "In your ROM folders: " + sysPage.shortText(s.folders.join(", "), 90)
-                                               : "A folder named like the system in your ROM folders (Settings › Library), or pick one"),
+        // DECKOS: any number of folders; none picked = the folders named like the system in the ROM folders
+        var picked = s.links.filter(function (f) { return f !== "-" })
+        var byName = s.links.length === 0
+        var shown = byName ? s.folders : picked
+        if (s.parent)
+            r.push({ type: "info", label: "Child of " + s.parentName,
+                     desc: "Its games show up in the " + s.parentName + " collection and start with this system's emulator" })
+        if (shown.length === 0)
+            r.push({ type: "info", label: "No folder yet",
+                     desc: s.parent ? "Add the folder with this system's games"
+                                    : "A folder named like the system in your ROM folders (Settings › Library) is found by itself, or add one" })
+        for (var fi = 0; fi < shown.length; fi++) {
+            (function (f) {
+                r.push({ type: "button", label: f.split("/").pop() || f, value: byName ? "Found by name" : "Remove",
+                         desc: f + "  ·  A: stop reading this folder",
+                         activate: function () { sysPage.lib.removeFolder(s.id, f); sysPage.message = "Rescanning…" } })
+            })(shown[fi])
+        }
+        r.push({ type: "button", label: "Add a folder", letter: "+", accent: true,
+                 desc: "Another folder with this system's games (on the SD card, internal storage...)",
                  activate: function () { folderPicker.open() } })
-        if (s.link !== "")
-            r.push({ type: "button", label: "Use the folders found by name", desc: "Forget the picked folder",
+        if (!byName && !s.parent)
+            r.push({ type: "button", label: "Use the folders found by name", desc: "Forget the picked folders",
                      activate: function () { sysPage.lib.linkFolder(s.id, ""); sysPage.message = "Rescanning…" } })
         r.push({ type: "choice", label: "Sub-folders",
                  desc: "How deep DeckOS looks for games in the folder (Peanuts Native keeps each .nup in its title id's folder)",
@@ -168,7 +193,7 @@ DeckSettingsPage {
                  activate: function () { sysPage.lib.scan([s.id]); sysPage.message = "Rescanning " + s.name + "…" } })
 
         r.push({ type: "section", label: "Emulator" })
-        if (s.custom) {
+        if (s.custom && !s.parent) {
             r.push({ type: "button", label: "Emulator name", value: s.emulatorName || "None yet",
                      activate: function () { emuNameEntry.open(s.emulatorName || "") } })
             r.push({ type: "button", label: "Launch arguments",
@@ -190,6 +215,11 @@ DeckSettingsPage {
                      value: function () { return s.automatic ? "Automatic" : (names[s.emulatorId] || s.emulatorName) },
                      next: function () { sysPage.lib.setEmulator(s.id, sysPage.cycle(ids, s.automatic ? "" : s.emulatorId, 1)) },
                      prev: function () { sysPage.lib.setEmulator(s.id, sysPage.cycle(ids, s.automatic ? "" : s.emulatorId, -1)) } })
+            if (s.parent)
+                r.push({ type: "button", label: "Your own emulator",
+                         desc: "An emulator DeckOS doesn't know: its am start arguments (-n <package>/<activity> ...)",
+                         activate: function () { argsEntry.open(s.emulatorId === s.id + ".custom" && s.emulatorArgs !== "" ? s.emulatorArgs
+                                                                 : "-n  -a android.intent.action.VIEW -d \"{file.uri}\"") } })
         }
         r.push({ type: "button", label: "Launch command", value: s.customCommand !== "" ? "Yours" : "",
                  desc: s.command !== "" ? sysPage.shortText(s.command, 110) : "No emulator yet",
@@ -223,12 +253,30 @@ DeckSettingsPage {
                                              : "RetroAchievements doesn't support this system: matched by title only" })
         }
 
+        // DECKOS: child systems - more folders for this collection, each with its own emulator
+        if (!s.parent) {
+            var kids = (sysPage.lib ? sysPage.lib.systems : []).filter(function (k) { return k.parent === s.id })
+            r.push({ type: "section", label: kids.length > 0 ? "Child systems  ·  " + kids.length : "Child systems" })
+            for (var k = 0; k < kids.length; k++) {
+                (function (kid) {
+                    r.push({ type: "button", systemId: kid.id, label: kid.name, letter: "↳",
+                             desc: (kid.games === 1 ? "1 game" : kid.games + " games") + "  ·  " + (kid.emulatorName || "No emulator"),
+                             activate: function () { sysPage.open(kid.id) } })
+                })(kids[k])
+            }
+            r.push({ type: "button", label: "Add child system", letter: "+", accent: true,
+                     desc: "Games from other folders, started with another emulator, in this same collection (like Peanuts Native .nup games beside Eden's)",
+                     activate: function () { childEntry.open("") } })
+        }
+
         r.push({ type: "section", label: "" })
-        r.push({ type: "button", label: s.custom ? "Delete this system" : "Take it off this list",
+        r.push({ type: "button", label: "Delete system", danger: true,
                  desc: s.custom ? "Its games leave your library; the files stay where they are"
-                                : (s.games > 0 ? "It stays while its folder has games (remove the ROM folder in Settings › Library)" : "Add it again any time"),
+                                : (s.games > 0 ? "It comes back while its folder has games (remove the ROM folder in Settings › Library)" : "Add it again any time"),
                  activate: function () {
+                     var parent = s.parent
                      sysPage.lib.removeSystem(s.id)
+                     if (parent) { sysPage.open(parent); sysPage.message = s.name + " deleted"; return }
                      sysPage.view = "list"
                      sysPage.message = s.custom ? s.name + " deleted" : ""
                      sysPage.activeItemIndex = 0
@@ -248,6 +296,19 @@ DeckSettingsPage {
         onAccepted: {
             var name = text.trim()
             if (name !== "" && sysPage.lib) sysPage.open(sysPage.lib.addCustomSystem(name))
+            goToZone(1)
+        }
+    }
+    TextEntry {
+        id: childEntry
+        title: "Child system's name"
+        hint: "Like \"Switch (Peanuts)\" - its games join this system's collection. Next: add its folder and pick its emulator."
+        maxLength: 60
+        onAccepted: {
+            if (sysPage.lib) {
+                var id = sysPage.lib.addChildSystem(sysPage.systemId, text.trim())
+                if (id !== "") sysPage.open(id)
+            }
             goToZone(1)
         }
     }
@@ -281,7 +342,9 @@ DeckSettingsPage {
         multiline: true
         maxLength: 1200
         onAccepted: {
-            if (sysPage.lib && sysPage.info) sysPage.lib.setCustomEmulator(sysPage.systemId, sysPage.info.emulatorName || "", text)
+            var i = sysPage.info
+            if (sysPage.lib && i)
+                sysPage.lib.setCustomEmulator(sysPage.systemId, i.parent && i.emulatorId !== i.id + ".custom" ? "" : (i.emulatorName || ""), text)
             goToZone(1)
         }
     }
@@ -302,7 +365,7 @@ DeckSettingsPage {
         title: "Games folder"
         hint: "Open folders with A, go back with B. Choose \"Use this folder\" in the folder that holds this system's games."
         onPicked: {
-            if (sysPage.lib) sysPage.lib.linkFolder(sysPage.systemId, path)
+            if (sysPage.lib) sysPage.lib.addFolder(sysPage.systemId, path)
             sysPage.message = "Looking for games in " + path + "…"
             goToZone(1)
         }

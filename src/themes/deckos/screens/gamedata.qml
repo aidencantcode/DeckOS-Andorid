@@ -175,6 +175,7 @@ FocusScope {
                         property int    buttonIndex: 0
                         property string icon: ""
                         property string qmlSource: ""
+                        property bool   danger: false // DECKOS: red title (Delete / Hide)
 
                         // Подсветка активной кнопки
                         color: (activeMenuIndex === btnRoot.buttonIndex) ? "#464950" : "transparent"
@@ -190,7 +191,7 @@ FocusScope {
                                 text: btnRoot.title
                                 font.pixelSize: 30
                                 font.family: bold.name
-                                color: "white"
+                                color: btnRoot.danger ? "#ff5a52" : "white"
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -221,11 +222,18 @@ FocusScope {
                     var g = root.theme ? root.theme.currentGame : null
                     if (g && typeof deckos !== "undefined" && deckos && deckos.goldberg.isSteamGame(g))
                         btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "GoldBerg", "buttonIndex": 4, "qmlSource": "gamedata/goldberg.qml" }))
+                    // DECKOS: hide the game from DeckOS, or uninstall / delete it - always last, in red
+                    btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Delete / Hide", "buttonIndex": btns.length,
+                                                                                       "qmlSource": "gamedata/hide.qml", "danger": true }))
                     left.buttons = btns
                     // the PC test hook (theme.qml, DECKOS_OPEN_GAME=<title>|goldberg)
-                    if (root.theme && root.theme.pendingGameTab === "goldberg" && btns.length > 4) {
+                    if (root.theme && root.theme.pendingGameTab === "goldberg" && btns.length > 5) {
                         root.theme.pendingGameTab = ""
                         Qt.callLater(function () { root.switchPage(4); root.activeZone = 1 })
+                    } else if (root.theme && root.theme.pendingGameTab === "hide") {
+                        root.theme.pendingGameTab = ""
+                        var last = btns.length - 1
+                        Qt.callLater(function () { root.switchPage(last); root.activeZone = 1 })
                     }
                 }
             }
