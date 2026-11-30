@@ -302,6 +302,31 @@ Component.onCompleted: {
     pageLoader.show(-1, currentPage) // DECKOS: first page (the page host has no source binding)
     Qt.callLater(importKeysIfChanged) // DECKOS: keys.txt
     prebuildTimer.start()
+    if (typeof deckos !== "undefined" && deckos && deckos.testOpenGame !== "") testOpenTimer.start()
+}
+
+// DECKOS: PC test hook (tools/drive-window.ps1 can't steer by keys while the PC is in use):
+// DECKOS_OPEN_GAME=<title>[|achievements|goldberg] opens that game's page (or Properties › GoldBerg) once
+// the library is there
+property string pendingGameTab: ""
+Timer {
+    id: testOpenTimer
+    interval: 2500
+    property int tries: 0
+    onTriggered: {
+        var parts = deckos.testOpenGame.split("|")
+        for (var i = 0; i < api.allGames.count; i++) {
+            var g = api.allGames.get(i)
+            if (g && g.title === parts[0]) {
+                console.info("DeckOS: test hook opens " + g.title)
+                root.pendingGameTab = parts.length > 1 ? parts[1] : ""
+                root.currentGame = g
+                root.openPage(root.pendingGameTab === "goldberg" ? 14 : 8) // Properties › GoldBerg, or the game page
+                return
+            }
+        }
+        if (++tries < 10) restart()
+    }
 }
 
 // DECKOS: the game page is built ahead once the first page is up, so opening a game is instant
@@ -990,6 +1015,18 @@ SteamToasts {
     id: toasts
     anchors.fill: parent
     z: 5000
+}
+
+// DECKOS: an achievement earned through GoldBerg (offline Steam achievements): its card and a chime.
+// On Android the game is in front when it happens - DeckOS's session service shows it there instead.
+SoundEffect { id: sAchievement; source: "./assets/audio/achievement.wav"; volume: 0.9 * root.interfaceVolume }
+Connections {
+    target: (typeof deckos !== "undefined" && deckos) ? deckos.goldberg : null
+    function onUnlocked(info) {
+        toasts.notify({ title: "Achievement unlocked", text: info.title + (info.game ? "  ·  " + info.game : ""),
+                        icon: "*", image: info.icon || "", timeout: 6000 })
+        try { sAchievement.stop(); sAchievement.play() } catch (e) {}
+    }
 }
 
 // DECKOS: every Play goes through here - one game at a time (LaunchGuard.qml). `launch` defaults to

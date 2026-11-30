@@ -216,7 +216,17 @@ FocusScope {
                     var btn0 = leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Shortcut",      "buttonIndex": 1, "qmlSource": "gamedata/shortcut.qml"      })
                     var btn1 = leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Customization", "buttonIndex": 2, "qmlSource": "gamedata/customization.qml" })
                     var btn2 = leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Local Files",   "buttonIndex": 3, "qmlSource": "gamedata/files.qml"         })
-                    left.buttons = [btnD, btn0, btn1, btn2]
+                    var btns = [btnD, btn0, btn1, btn2]
+                    // DECKOS: Steam / Windows games: GoldBerg (offline Steam achievements) - only for them
+                    var g = root.theme ? root.theme.currentGame : null
+                    if (g && typeof deckos !== "undefined" && deckos && deckos.goldberg.isSteamGame(g))
+                        btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "GoldBerg", "buttonIndex": 4, "qmlSource": "gamedata/goldberg.qml" }))
+                    left.buttons = btns
+                    // the PC test hook (theme.qml, DECKOS_OPEN_GAME=<title>|goldberg)
+                    if (root.theme && root.theme.pendingGameTab === "goldberg" && btns.length > 4) {
+                        root.theme.pendingGameTab = ""
+                        Qt.callLater(function () { root.switchPage(4); root.activeZone = 1 })
+                    }
                 }
             }
 

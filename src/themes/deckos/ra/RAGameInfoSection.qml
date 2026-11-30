@@ -431,6 +431,15 @@ FocusScope {
             return;
         }
 
+        // DECKOS: the system's achievements (Settings › Systems): RetroAchievements below, or the ones DeckOS
+        // reads on the device - Steam through GoldBerg, the emulators' PS3 / Vita / PS4 trophies - or none
+        var lib = (typeof deckos !== "undefined" && deckos) ? deckos.library : null;
+        root._source = lib ? lib.achievementTypeForGame(game) : "ra";
+        if (root._source !== "ra") {
+            _loadLocal();
+            return;
+        }
+
         _log("game.title       = '" + (game.title || "") + "'");
         _log("game.developer   = '" + (game.developer || "") + "'");
         _log("game.publisher   = '" + (game.publisher || "") + "'");
@@ -477,6 +486,55 @@ FocusScope {
         } else {
             _searchForGame(colShort);
         }
+    }
+
+    // DECKOS: where this game's achievements come from: "ra", "off", "goldberg", "ps3", "vita", "ps4"
+    property string _source: "ra"
+    readonly property var _sourceNames: ({ goldberg: "Steam achievements  ·  offline (GoldBerg)", ps3: "PlayStation 3 trophies",
+                                           vita: "PS Vita trophies", ps4: "PlayStation 4 trophies" })
+    function _loadLocal() {
+        var dk = (typeof deckos !== "undefined" && deckos) ? deckos : null;
+        if (root._source === "off" || !dk) {
+            root._errorMsg = "Achievements are off for this system.\nSettings › Systems turns them on.";
+            return;
+        }
+        var data = root._source === "goldberg" ? dk.goldberg.achievements(game)
+                                               : dk.trophies.forGame(game, root._source, dk.library.trophyFolderForGame(game));
+        _log("local achievements (" + root._source + "): found=" + data.found + " " + (data.note || ""));
+        if (!data.found) {
+            root._errorMsg = data.note || "No achievements found for this game yet.";
+            return;
+        }
+        root._raGameId = root._source;
+        root._raTitle = data.title || game.title || "";
+        root._raConsole = root._sourceNames[root._source] || "";
+        root._raImgIcon = data.icon || "";
+        root._raNumAch = parseInt(data.total) || 0;
+        root._numEarned = parseInt(data.earned) || 0;
+        root._raPoints = parseInt(data.points) || 0;
+        var list = [];
+        for (var i = 0; i < data.list.length; i++) list.push(data.list[i]);
+        // newest unlocks first, the locked ones in the game's own order
+        list.sort(function(a, b) {
+            if (a.earned !== b.earned) return a.earned ? -1 : 1;
+            if (a.earned) return (b.dateEarned || "").localeCompare(a.dateEarned || "");
+            return 0;
+        });
+        root._achievements = list;
+        root._earnedIdx = 0;
+        root._lockedIdx = 0;
+        root._activeSection = _earnedList.length > 0 ? "earned" : "locked";
+        if (root._raNumAch === 0) root._noAchievementsYet = true;
+    }
+    // a new unlock (GoldBerg), a game linked or installed, or trophies read from a hidden folder
+    Connections {
+        target: (typeof deckos !== "undefined" && deckos) ? deckos.goldberg : null
+        function onInstallsChanged() { if (root._source === "goldberg" && root.visible) root.load() }
+        function onGameChanged(g) { if (root._source === "goldberg" && g === root.game) root.load() }
+    }
+    Connections {
+        target: (typeof deckos !== "undefined" && deckos) ? deckos.trophies : null
+        function onRefreshed() { if (root._source !== "ra" && root._source !== "goldberg" && root._source !== "off") root.load() }
     }
 
     // DECKOS: ROM hash matching (src/backend/deckos/RaMatcher.cpp)
@@ -781,7 +839,7 @@ FocusScope {
                         Image {
                             id: _raIconImg
                             anchors.fill: parent
-                            source: "assets/icons/retroachievements.svg"
+                            source: root._source === "ra" ? "assets/icons/retroachievements.svg" : "../assets/menu-icons/trophy.svg" // DECKOS
                             fillMode: Image.PreserveAspectFit
                             mipmap: true
                             visible: false
@@ -818,7 +876,7 @@ FocusScope {
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: vpx(90); height: vpx(28)
-                    visible: root._hasCredentials
+                    visible: root._hasCredentials || root._source !== "ra" // DECKOS: local achievements need no login
                     readonly property bool _foc: activeFocus
                     focus: true
 
@@ -855,9 +913,9 @@ FocusScope {
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: vpx(250); height: vpx(28)
-                    visible: !root._hasCredentials
+                    visible: !root._hasCredentials && root._source === "ra"
                     readonly property bool _foc: activeFocus
-                    focus: !root._hasCredentials
+                    focus: !root._hasCredentials && root._source === "ra"
 
                     Rectangle {
                         anchors.fill: parent; radius: vpx(14)
@@ -893,7 +951,7 @@ FocusScope {
                     radius: vpx(4)
                     border.color: _borderColor
                     border.width: vpx(1)
-                    visible: root._debugLog !== "" && root._hasCredentials // DECKOS: no log on the first-run screen
+                    visible: root._debugLog !== "" && root._hasCredentials && root._source === "ra" // DECKOS: no log on the first-run screen, nor for GoldBerg / trophies
                     Behavior on color { ColorAnimation { duration: 300 } }
                     Behavior on border.color { ColorAnimation { duration: 300 } }
 

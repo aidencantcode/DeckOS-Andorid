@@ -156,6 +156,21 @@ final class Privileged {
         }
     }
 
+    /// Settings › Permissions and Access › Root access: straight through su, even with PServer there,
+    /// so the root manager asks - again after an earlier refusal
+    static boolean askRoot(String command) {
+        synchronized (Privileged.class) {
+            sSuDenied = false;
+            sSuFailures = 0;
+            sSuPresent = null;
+            if (sSu != null) {
+                try { sSu.exitValue(); sSu = null; } // ended: start a new shell (a new prompt)
+                catch (IllegalThreadStateException running) { /* still there */ }
+            }
+        }
+        return runRoot(command);
+    }
+
     /// The folder for scripts and their output files (DeckOS-owned).
     static File dir(Context ctx) {
         File d = new File(ctx.getCodeCacheDir(), "deckos-priv");

@@ -128,10 +128,10 @@ DeckSettingsPage {
                  activate: function () { libraryPage.pendingRemove = ""; folderPicker.target = "game"; folderPicker.open() } })
 
         if (isAndroid) {
-            r.push({ type: "button", label: "Allow access to a folder…",
-                     desc: "Android storage permission for folders on SD cards or USB drives",
-                     value: function () { var n = Internal.settings.androidGrantedDirs.length; return n === 1 ? "1 folder" : n + " folders" },
-                     activate: function () { Internal.settings.requestAndroidDir() } })
+            // DECKOS: storage permissions live in Settings › Permissions and Access now
+            r.push({ type: "button", label: "Storage permissions…",
+                     desc: "All files, SD cards and USB drives: Settings › Permissions and Access",
+                     activate: function () { if (typeof theme !== "undefined" && theme) theme.openSettingsPage("settings/permissions.qml") } })
         }
 
         r.push({ type: "button", label: needsReload ? "Reload games now" : "Refresh library", accent: needsReload,

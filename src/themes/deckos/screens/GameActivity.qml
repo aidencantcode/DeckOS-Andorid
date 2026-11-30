@@ -11,6 +11,7 @@ Item {
     property var achievements: []   // RAGameInfoSection._achievements
     property bool raLoggedIn: false
     property bool raLoading: false
+    property string source: "ra" // DECKOS: "ra", "off", "goldberg", "ps3", "vita", "ps4" (Settings › Systems)
     property int numTotal: 0
     property int numEarned: 0
 
@@ -126,9 +127,13 @@ Item {
             font.pixelSize: 24
             font.family: activity.fontBold
             text: {
+                if (activity.source === "off") return "Achievements are off for this system (Settings › Systems)."
                 if (!activity.raLoggedIn) return "Log in to RetroAchievements (ACHIEVEMENTS tab) to see your unlocks here."
                 if (activity.raLoading) return "Loading…"
-                if (activity.numTotal === 0) return "This game has no RetroAchievements set."
+                if (activity.numTotal === 0)
+                    return activity.source === "goldberg" ? "No Steam achievements yet: install GoldBerg in the game's Properties › GoldBerg."
+                         : activity.source !== "ra" ? "No trophies for this game yet: play it once with the emulator."
+                         : "This game has no RetroAchievements set."
                 if (activity.recent.length === 0) return "Nothing unlocked yet - " + activity.numTotal + " achievements to go."
                 return ""
             }

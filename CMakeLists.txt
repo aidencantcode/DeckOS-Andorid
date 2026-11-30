@@ -38,6 +38,7 @@ endif()
 add_subdirectory(thirdparty/SortFilterProxyModel)
 add_subdirectory(thirdparty/rcheevos) # DECKOS: RetroAchievements ROM hashing
 add_subdirectory(thirdparty/miniz) # DECKOS: zipped ROMs
+add_subdirectory(thirdparty/lzma) # DECKOS: .7z (the GoldBerg fork's Windows build)
 add_subdirectory(assets)
 add_subdirectory(src)
 

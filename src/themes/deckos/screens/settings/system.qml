@@ -1,4 +1,4 @@
-// DECKOS: Settings > System, rebuilt on DeckSettingsPage: about DeckOS, the interface theme picker
+// DECKOS: Settings > About (was System), rebuilt on DeckSettingsPage: about DeckOS, the interface theme picker
 // (removed 0.1.3) and the open-source licenses (Pegasus's Help screen).
 import QtQuick 2.15
 import QtQml 2.15
@@ -6,10 +6,10 @@ import "parts"
 
 DeckSettingsPage {
     id: systemPage
-    title: "System"
+    title: "About"
 
     rows: [
-        { type: "section", label: "About" },
+        { type: "section", label: "DeckOS" },
         { type: "info", label: "DeckOS version", value: function () { return Internal.meta.gitRevision } },
         { type: "info", label: "Build date", value: function () { return Internal.meta.gitDate } },
         { type: "info", label: "Platform", value: function () { return Qt.platform.os === "android" ? "Android" : Qt.platform.os } },

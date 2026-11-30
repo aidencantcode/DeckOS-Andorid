@@ -2,7 +2,8 @@
 # Example: tools/drive-window.ps1 -Exe ../windows-build/DeckOS.exe -WorkDir ../windows-build -OutDir shots -Steps "size:1920x1080","wait:6000","key:F1","shot:menu"
 # Launches an exe, posts a key script to its main window and captures screenshots.
 # Steps: "type:Some text" (characters), "key:F1", "key:DOWN", "key:RETURN", "wait:1500", "shot:name", "tap:F1:80" (press, then wait 80 ms),
-#        "min", "restore" (minimize / bring back the window, like leaving and returning on Android)
+#        "min", "restore" (minimize / bring back the window, like leaving and returning on Android),
+#        "click:x;y" and "wheel:x;y;notches" (mouse, client pixels; work without keyboard focus)
 param([string]$Exe, [string]$WorkDir, [string]$OutDir, [string[]]$Steps, [int]$StartupSeconds = 6)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -19,6 +20,8 @@ public static class W32 {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
 }
 "@
 $keys = @{ F1 = @(0x70, 0x3B, 0); DOWN = @(0x28, 0x50, 1); UP = @(0x26, 0x48, 1); LEFT = @(0x25, 0x4B, 1); RIGHT = @(0x27, 0x4D, 1);
@@ -76,6 +79,14 @@ try {
                 $fw = ($wr.Right - $wr.Left) - $cr.Right; $fh = ($wr.Bottom - $wr.Top) - $cr.Bottom
                 [void][W32]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, [int]$wh[0] + $fw, [int]$wh[1] + $fh, 0x0014)
                 Start-Sleep -Milliseconds 1200
+            }
+            'wheel' {  # "wheel:x;y;notches" at x,y in client pixels; negative notches scroll down
+                # (no keyboard focus needed - the PC may be in use, so the window can't take the foreground)
+                $xyn = $arg -split ';'; $pt = New-Object W32+POINT; $pt.X = [int]$xyn[0]; $pt.Y = [int]$xyn[1]
+                [void][W32]::ClientToScreen($h, [ref]$pt)
+                $delta = [int]$xyn[2] * 120
+                $wp = [int64](($delta -band 0xFFFF) -shl 16); $lp = [int64]((($pt.Y -band 0xFFFF) -shl 16) -bor ($pt.X -band 0xFFFF))
+                [void][W32]::PostMessage($h, 0x020A, [IntPtr]$wp, [IntPtr]$lp); Start-Sleep -Milliseconds 400   # WM_MOUSEWHEEL
             }
             'click' {  # x,y in client pixels
                 $xy = $arg -split ';'; $lp = ([int]$xy[1] -shl 16) -bor [int]$xy[0]

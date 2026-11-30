@@ -185,6 +185,11 @@ MenuScreen {
                                 + "RetroAchievements.org (github.com/RetroAchievements/rcheevos), MIT License. "
                                 + "Zipped ROMs are read with miniz, copyright © 2013-2014 RAD Game Tools and Valve "
                                 + "Software, © 2010-2014 Rich Geldreich and Tenacious Software LLC, MIT License.",
+                            "7z archives (the GoldBerg Steam emulator fork's builds) are read with the LZMA SDK "
+                                + "by Igor Pavlov (7-zip.org), public domain. GoldBerg itself (gbe_fork, "
+                                + "github.com/Detanup01/gbe_fork, and the original by Mr_Goldberg, "
+                                + "gitlab.com/Mr_Goldberg/goldberg_emulator, both LGPL v3) is downloaded on request, "
+                                + "not part of DeckOS.",
                             "The in-game overlay's icons are based on Material Design icons by Google (Apache License 2.0).",
                             "Game info and artwork are looked up on TheGamesDB, SteamGridDB and libretro-thumbnails "
                                 + "with your own keys; they belong to their respective owners.",

@@ -9,9 +9,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <memory>
+#include <vector>
 
 
 namespace deckos {
@@ -25,7 +28,7 @@ const CatalogEmulator* CatalogSystem::emulator(const QString& emu_id) const
     return nullptr;
 }
 
-const Catalog& Catalog::instance()
+const Catalog& Catalog::builtIn()
 {
     static const Catalog catalog = []() {
         Catalog c(QStringLiteral(":/deckos/catalog/systems.json"));
@@ -33,6 +36,29 @@ const Catalog& Catalog::instance()
         return c;
     }();
     return catalog;
+}
+
+namespace {
+// DECKOS: the catalogs made so far (the built-in one + the user's systems); never freed, so a reference
+// a scan thread holds stays valid after the user edits a system (a few small copies per session)
+QMutex g_catalog_lock;
+std::vector<std::unique_ptr<const Catalog>> g_catalogs;
+const Catalog* g_current = nullptr;
+} // namespace
+
+const Catalog& Catalog::instance()
+{
+    QMutexLocker locker(&g_catalog_lock);
+    return g_current ? *g_current : builtIn();
+}
+
+void Catalog::setUserSystems(const QJsonArray& systems)
+{
+    std::unique_ptr<Catalog> next(new Catalog(builtIn()));
+    next->mergeSystems(systems);
+    QMutexLocker locker(&g_catalog_lock);
+    g_catalogs.push_back(std::move(next));
+    g_current = g_catalogs.back().get();
 }
 
 QString Catalog::normalized(const QString& text)
@@ -140,7 +166,12 @@ void Catalog::merge(const QString& json_path)
         Log::warning(QStringLiteral("DeckOS"), LOGMSG("System catalog `%1`: %2").arg(json_path, error.errorString()));
         return;
     }
-    for (const QJsonValue& sys_val : doc.object().value(QStringLiteral("systems")).toArray()) {
+    mergeSystems(doc.object().value(QStringLiteral("systems")).toArray());
+}
+
+void Catalog::mergeSystems(const QJsonArray& systems)
+{
+    for (const QJsonValue& sys_val : systems) {
         const QJsonObject obj = sys_val.toObject();
         const QString id = obj.value(QStringLiteral("id")).toString();
         const auto found = m_by_id.constFind(id);

@@ -3,6 +3,48 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**Systems, offline Steam achievements with GoldBerg, PlayStation trophies, and every permission in one place.**
+- **Settings, reorganised:**
+  - The section list scrolls now: it had more sections than fit on the screen.
+  - New tabs: **Systems** (under General), **GoldBerg**, and **Permissions and Access**.
+  - **System** is now **About**, with its own "i" icon.
+- **Settings › Systems** (new):
+  - Every system DeckOS found in your ROM folders, with its games, emulator and achievement type.
+  - **+ Add a system** offers a **DeckOS system**, with its emulator, launch command and file types filled in (Steam, Switch, Switch 2, PS2, PS3, Vita... the popular ones first), or **your own system**.
+  - Inside a system you can set:
+    - its name;
+    - an icon of your own (PNG/JPG/WebP/SVG, shown in this list only);
+    - its games folder;
+    - **Sub-folders**: how many folder levels DeckOS looks through, from "only this folder" to 6 levels;
+    - file types (your own systems);
+    - the emulator (installed ones) or your own launch arguments;
+    - the launch command;
+    - **Achievements**: Automatic, RetroAchievements, Off, Steam (GoldBerg), PS3 trophies, PS Vita trophies or PS4 trophies, plus a trophy folder for the trophy types.
+  - A game file named after its title id (Peanuts' `.nup` in a `0100…` folder) or "main"/"eboot" takes its folder's name in the library.
+- **The Windows system is called "Steam" now** (its folders `windows`, `steam`, `pc`, `winlator`... are unchanged).
+- **Offline Steam achievements with GoldBerg** (local only, nothing goes to Steam):
+  - **A Steam game's Properties › GoldBerg** (only for Steam/Windows games):
+    - Pick the game's own folder (its `.steam` / `.desktop` file is only a shortcut). DeckOS finds its `steam_api(64).dll` and its Steam app id (from `steam_appid.txt`, the `.steam` file, a Steam store search, or typed in).
+    - Then install **GoldBerg (fork)** (recommended, gbe_fork) or **the original GoldBerg (legacy)**. A repack that already has GoldBerg can keep its own build ("Keep the game's own GoldBerg").
+    - The game's own files are kept and come back with **Remove GoldBerg**; its saves stay. You can also **switch** between the fork and the original.
+  - **Settings › GoldBerg:** choose which build to install, download or update each one, set your **Steam games folder**, and **Install GoldBerg in every game** in it. Also the Steam Web API key (for games without their own achievement list; most repacks bring one) with a keys.txt import, achievement popups on/off, and the list of games that have GoldBerg.
+  - Games link to their folder by themselves: a folder with the game's name in the Steam games folder, or the one its Winlator shortcut starts.
+  - **The game's ACHIEVEMENTS tab** shows its Steam achievements: unlocked ones first with their date, locked ones greyed, hidden ones masked. The ACTIVITY tab lists the unlocks too.
+  - **"Achievement unlocked"** pops up with the achievement's icon and a chime: over the game on Android (Display over other apps, else a notification), and in DeckOS on PC.
+- **PlayStation trophies** in the ACHIEVEMENTS tab (Settings › Systems sets which system uses them; PS3, Vita and PS4 do by default):
+  - **PS3:** ARMSX3 / PS3Native (RPCS3's trophy files).
+  - **PS Vita:** Vita3K.
+  - **PS4:** shadPS4-based emulators (Bachata-S4).
+  - Each list has grades, points, unlock dates and hidden trophies.
+  - Games are matched by their title id (from the `.ps3` / `.psvita` file, the game folder, or the installed copy), else by name.
+  - With root or PServer, DeckOS also reads emulator folders Android hides (`Android/data`).
+- **Settings › Permissions and Access** (new): every permission DeckOS asks for in one place, each with what it's for and whether it's allowed:
+  - All files, and SD cards / USB drives.
+  - **Run in the background** (new: Android's battery optimization exemption).
+  - Display over other apps, usage access, notifications, and the controller shortcut.
+  - Install apps, and change system settings.
+  - The AYN/Retroid system service, and **Root access**, which asks your root manager.
+  - Overlay and Library point here now.
 
 ## 0.1.8 — 2026-11-30
 **The emulator overhaul: every emulator you sent, a clearer Emulators tab, a bigger Store, and `.steam` files.**

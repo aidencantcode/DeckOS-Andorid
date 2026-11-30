@@ -1,5 +1,7 @@
 # DeckOS services (keep in step with deckos.pri)
 target_sources(pegasus-backend PRIVATE
+    Archive.cpp
+    Archive.h
     Catalog.cpp
     Catalog.h
     ClusterTunePresets.h
@@ -11,6 +13,8 @@ target_sources(pegasus-backend PRIVATE
     Feeds.h
     GameOverrides.cpp
     GameOverrides.h
+    Goldberg.cpp
+    Goldberg.h
     ImageCache.cpp
     ImageCache.h
     InGame.cpp
@@ -19,12 +23,16 @@ target_sources(pegasus-backend PRIVATE
     LibraryStats.h
     MediaLibrary.cpp
     MediaLibrary.h
+    Permissions.cpp
+    Permissions.h
     RaMatcher.cpp
     RaMatcher.h
     RomLibrary.cpp
     RomLibrary.h
     Scraper.cpp
     Scraper.h
+    Trophies.cpp
+    Trophies.h
     Underclock.cpp
     Underclock.h
     UnderclockCore.cpp

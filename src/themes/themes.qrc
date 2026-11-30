@@ -101,6 +101,7 @@
         <!-- DECKOS: built-in default theme (StMini + BigScreenFE RetroAchievements, private build) -->
         <file>deckos/CREDITS.md</file>
         <file>deckos/assets/audio/accept.wav</file>
+        <file>deckos/assets/audio/achievement.wav</file>
         <file>deckos/assets/audio/back.wav</file>
         <file>deckos/assets/audio/deck_ui_show_ui.wav</file>
         <file>deckos/assets/audio/deck_ui_side_menu_fly_in.wav</file>
@@ -129,6 +130,10 @@
         <file>deckos/assets/theme-icons/batteryB.png</file>
         <file>deckos/assets/theme-icons/charging.png</file>
         <file>deckos/assets/theme-icons/chargingB.png</file>
+        <file>deckos/assets/menu-icons/info.svg</file>
+        <file>deckos/assets/menu-icons/systems.svg</file>
+        <file>deckos/assets/menu-icons/shield.svg</file>
+        <file>deckos/assets/menu-icons/trophy.svg</file>
         <file>deckos/assets/video/bouncing.gif</file>
         <file>deckos/assets/video/loading.webp</file>
         <file>deckos/javascript/RetroAchievementsApi.js</file>
@@ -151,6 +156,7 @@
         <file>deckos/screens/gamedata/customization.qml</file>
         <file>deckos/screens/gamedata/details.qml</file>
         <file>deckos/screens/gamedata/files.qml</file>
+        <file>deckos/screens/gamedata/goldberg.qml</file>
         <file>deckos/screens/gamedata/shortcut.qml</file>
         <file>deckos/screens/gamemenu.qml</file>
         <file>deckos/screens/home.qml</file>
@@ -168,11 +174,14 @@
         <file>deckos/screens/settings/customization.qml</file>
         <file>deckos/screens/settings/emulators.qml</file>
         <file>deckos/screens/settings/general.qml</file>
+        <file>deckos/screens/settings/goldberg.qml</file>
         <file>deckos/screens/settings/highcontrast.qml</file>
         <file>deckos/screens/settings/ingame.qml</file>
         <file>deckos/screens/settings/updates.qml</file>
         <file>deckos/screens/settings/underclock.qml</file>
         <file>deckos/screens/settings/library.qml</file>
+        <file>deckos/screens/settings/permissions.qml</file>
+        <file>deckos/screens/settings/systems.qml</file>
         <file>deckos/screens/settings/parts/CollectionPicker.qml</file>
         <file>deckos/screens/settings/parts/CollectionMenu.qml</file>
         <file>deckos/screens/settings/parts/CollectionIconPage.qml</file>

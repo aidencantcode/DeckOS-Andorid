@@ -9,6 +9,7 @@
 //   { type: "choice",  label, desc, value(), next(), prev() }  - Left/Right (or A) cycles the value
 //   { type: "button",  label, desc, value(), activate(), accent } - A runs it; value() = text on the right
 //   { type: "info",    label, desc, value() }            - read-only text
+// value may also be a plain value instead of a function
 // optional on every row: enabled() -> bool (greyed out and ignored when false)
 // optional on buttons/info: icon (image source, or a letter tile from letter), tags: [{ text, color }]
 // (chips after the label), secondary() + secondaryLabel - what X does on that row (shown in the footer)
@@ -154,7 +155,8 @@ Item {
                     readonly property bool active: activeZone === 1 && page.activeItemIndex === index && !isSection
                     readonly property bool on: row.enabled ? row.enabled() : true
                     readonly property string descText: typeof row.desc === "function" ? row.desc() : (row.desc || "")
-                    readonly property var val: row.value ? row.value() : undefined
+                    // DECKOS: value() or a plain value
+                    readonly property var val: typeof row.value === "function" ? row.value() : row.value
                     readonly property string iconSrc: typeof row.icon === "function" ? row.icon() : (row.icon || "")
                     readonly property string letter: row.letter || ""
                     readonly property bool hasIcon: !isSection && (iconSrc !== "" || letter !== "")

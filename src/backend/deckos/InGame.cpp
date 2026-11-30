@@ -4,6 +4,7 @@
 #include "InGame.h"
 
 #include "Log.h"
+#include "Goldberg.h"
 #include "RaMatcher.h"
 #include "model/Api.h"
 #include "model/gaming/Assets.h"
@@ -663,6 +664,13 @@ void InGame::onGameLaunching(const model::GameFile* file)
     info.insert(QStringLiteral("profileName"), memory_string(m_api, QStringLiteral("profileName")));
     info.insert(QStringLiteral("profilePicture"), memory_string(m_api, QStringLiteral("profilePicture")));
     info.insert(QStringLiteral("package"), packageFromCommand(game->launchCmd())); // play time, Exit game
+    // GoldBerg (offline Steam achievements): the files it writes unlocks into, and the list, for the
+    // session service's popup (Qt's loop sleeps while the game is in front)
+    if (m_goldberg) {
+        const QVariantMap goldberg = m_goldberg->sessionInfo(game);
+        if (!goldberg.isEmpty())
+            info.insert(QStringLiteral("goldberg"), QJsonObject::fromVariantMap(goldberg));
+    }
 
 #ifdef Q_OS_ANDROID
     const QString json = QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Compact));

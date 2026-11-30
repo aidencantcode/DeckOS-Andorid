@@ -17,6 +17,7 @@ class QTimer;
 namespace deckos {
 
 class RaMatcher;
+class Goldberg;
 
 class InGame : public QObject {
     Q_OBJECT
@@ -179,6 +180,8 @@ public:
     Q_INVOKABLE void restartAfterQuit();
 
     void onGameLaunching(const model::GameFile* file);
+    /// GoldBerg games: the in-game popup watches their unlock files (handed to Java at launch)
+    void setGoldberg(Goldberg* goldberg) { m_goldberg = goldberg; }
     /// the game started and DeckOS stays loaded: sessionEnded() follows once DeckOS is back in front,
     /// or - while PServer / root sees the game still running - once it ends or is stopped
     void beginSession();
@@ -207,6 +210,7 @@ signals:
 private:
     model::ApiObject* const m_api;
     RaMatcher* const m_ra;
+    Goldberg* m_goldberg = nullptr;
     QPointer<QObject> m_launched; // the game whose RA id is being looked up
     QTimer* const m_no_show_timer; // ends a session whose game never covered DeckOS
     QTimer* const m_running_timer; // while the game runs behind DeckOS: has it ended?

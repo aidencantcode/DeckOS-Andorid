@@ -1164,9 +1164,10 @@ FocusScope {
         visible: zone3Tabs.currentIndex === 0
         game: theme ? theme.currentGame : null
         achievements: raSection._achievements
-        raLoggedIn: raSection._hasCredentials
+        raLoggedIn: raSection._hasCredentials || raSection._source !== "ra" // DECKOS: GoldBerg / trophies need no login
         raLoading: raSection._loading || raSection._searching
         numTotal: raSection._raNumAch
+        source: raSection._source
     }
 
 
@@ -3343,6 +3344,14 @@ FocusScope {
         zone2.currentButtonIndex = 0
         zone2.forceActiveFocus()
         focusTimer.start()
+        openPendingTab()
+    }
+    // DECKOS: the PC test hook (theme.qml, DECKOS_OPEN_GAME=<title>|achievements)
+    function openPendingTab() {
+        if (theme.pendingGameTab !== "achievements") return
+        theme.pendingGameTab = ""
+        zone3Tabs.currentIndex = achievementsTab
+        Qt.callLater(enterAchievements)
     }
 
     Component.onCompleted: {
@@ -3353,6 +3362,7 @@ FocusScope {
         zone2.currentButtonIndex = 0
         zone2.forceActiveFocus()
         focusTimer.start()
+        openPendingTab()
     }
 
     SequentialAnimation {

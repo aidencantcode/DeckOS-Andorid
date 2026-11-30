@@ -4,8 +4,11 @@
 #include "RomLibrary.h"
 
 #include "Catalog.h"
+#include "RaMatcher.h"
 #include "Log.h"
 #include "Paths.h"
+#include "model/gaming/Collection.h"
+#include "model/gaming/Game.h"
 #include "utils/PathTools.h"
 
 #include <QDir>
@@ -19,6 +22,8 @@
 #include <QTextStream>
 #include <QtConcurrent/QtConcurrent>
 
+#include <algorithm>
+
 #ifdef Q_OS_ANDROID
 #include <QtAndroidExtras/QAndroidJniEnvironment>
 #include <QtAndroidExtras/QAndroidJniObject>
@@ -27,7 +32,6 @@
 
 namespace {
 const QString LOGTAG = QStringLiteral("ROM folders");
-constexpr int MAX_DEPTH = 4;
 
 QString settings_path()
 {
@@ -60,7 +64,8 @@ bool is_game_folder(const QString& dir, const QStringList& markers)
     return false;
 }
 
-void collect_files(const QString& dir, const QSet<QString>& extensions, int depth, QStringList& out,
+// `depth` 1 = the system's folder; its sub-folders are looked through down to `max_depth`
+void collect_files(const QString& dir, const QSet<QString>& extensions, int depth, int max_depth, QStringList& out,
                    deckos::ScanProgress* progress, const QStringList& markers = {}, QSet<QString>* folder_games = nullptr)
 {
     if (progress && progress->cancel.load())
@@ -77,8 +82,8 @@ void collect_files(const QString& dir, const QSet<QString>& extensions, int dept
                     progress->files++;
                 continue; // its insides are the game's own files
             }
-            if (depth < MAX_DEPTH && !is_skipped_dir(entry.fileName()))
-                collect_files(entry.absoluteFilePath(), extensions, depth + 1, out, progress, markers, folder_games);
+            if (depth < max_depth && !is_skipped_dir(entry.fileName()))
+                collect_files(entry.absoluteFilePath(), extensions, depth + 1, max_depth, out, progress, markers, folder_games);
             continue;
         }
         if (entry.fileName().startsWith(QLatin1Char('.')))
@@ -152,7 +157,8 @@ std::vector<ScannedSystem> scan_rom_folders(const Catalog& catalog, const QStrin
 }
 
 std::vector<ScannedSystem> scan_rom_folders(const Catalog& catalog, const QStringList& rom_roots, const QSet<QString>& only_systems,
-                                            const std::map<QString, QString>& links, ScanProgress* progress)
+                                            const std::map<QString, QString>& links, ScanProgress* progress,
+                                            const std::map<QString, int>& depths)
 {
 
     // system id -> folders holding its games
@@ -206,9 +212,13 @@ std::vector<ScannedSystem> scan_rom_folders(const Catalog& catalog, const QStrin
         ScannedSystem result;
         result.id = sys->id;
         result.folders = target.second;
+        // DECKOS: how many sub-folder levels (Settings › Systems; Peanuts' .nup files sit in title-id folders)
+        const auto depth = depths.find(sys->id);
+        const int levels = depth != depths.cend() && depth->second >= 0 ? std::min(depth->second, MAX_SCAN_DEPTH)
+                                                                         : DEFAULT_SCAN_DEPTH;
         QStringList files;
         for (const QString& dir : target.second)
-            collect_files(dir, extensions, 1, files, progress, sys->gameFolders, &result.folderGames);
+            collect_files(dir, extensions, 1, 1 + levels, files, progress, sys->gameFolders, &result.folderGames);
         if (progress) {
             if (progress->cancel.load())
                 return {};
@@ -231,8 +241,21 @@ QStringList game_titles(const QStringList& files, const QSet<QString>& folder_ga
 {
     static const QRegularExpression tags(QStringLiteral("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]"));
     static const QRegularExpression article(QStringLiteral("^(.+?), (The|A|An)( - |: |$)"));
+    // DECKOS: a file named after its title id ("0100F2C0115B6000.nup" - Peanuts keeps them in per-game
+    // folders) or "main" / "eboot"... takes its folder's name, when that one is a real name
+    static const QRegularExpression id_like(QStringLiteral("^([0-9a-f]{16}|[a-z]{4}\\d{5}|main|game|eboot|default|index|launch)$"),
+                                            QRegularExpression::CaseInsensitiveOption);
     const auto base_name = [&folder_games](const QString& file) {
-        return folder_games.contains(file) ? QFileInfo(file).fileName() : QFileInfo(file).completeBaseName();
+        if (folder_games.contains(file))
+            return QFileInfo(file).fileName();
+        const QFileInfo info(file);
+        const QString base = info.completeBaseName();
+        if (id_like.match(base).hasMatch()) {
+            const QString parent = info.dir().dirName();
+            if (!parent.isEmpty() && !id_like.match(parent).hasMatch() && !Catalog::instance().byFolderName(parent))
+                return parent;
+        }
+        return base;
     };
 
     QStringList titles;
@@ -338,7 +361,15 @@ void RomLibrary::load()
         st.link = obj.value(QStringLiteral("link")).toString();
         for (const QJsonValue& f : obj.value(QStringLiteral("folders")).toArray())
             st.folders << f.toString();
+        st.name = obj.value(QStringLiteral("name")).toString();
+        st.icon = obj.value(QStringLiteral("icon")).toString();
+        st.achievements = obj.value(QStringLiteral("achievements")).toString();
+        st.depth = obj.value(QStringLiteral("depth")).toInt(-1);
+        st.trophyFolder = obj.value(QStringLiteral("trophyFolder")).toString();
+        st.added = obj.value(QStringLiteral("added")).toBool();
     }
+    m_custom_systems = root.value(QStringLiteral("customSystems")).toArray();
+    applyCustomSystems();
 }
 
 void RomLibrary::save() const
@@ -350,6 +381,12 @@ void RomLibrary::save() const
         if (!st.emulator.isEmpty()) obj.insert(QStringLiteral("emulator"), st.emulator);
         if (!st.command.isEmpty()) obj.insert(QStringLiteral("command"), st.command);
         if (!st.link.isEmpty()) obj.insert(QStringLiteral("link"), st.link);
+        if (!st.name.isEmpty()) obj.insert(QStringLiteral("name"), st.name);
+        if (!st.icon.isEmpty()) obj.insert(QStringLiteral("icon"), st.icon);
+        if (!st.achievements.isEmpty()) obj.insert(QStringLiteral("achievements"), st.achievements);
+        if (st.depth >= 0) obj.insert(QStringLiteral("depth"), st.depth);
+        if (!st.trophyFolder.isEmpty()) obj.insert(QStringLiteral("trophyFolder"), st.trophyFolder);
+        if (st.added) obj.insert(QStringLiteral("added"), true);
         obj.insert(QStringLiteral("games"), st.games);
         obj.insert(QStringLiteral("folders"), QJsonArray::fromStringList(st.folders));
         systems.insert(entry.first, obj);
@@ -358,6 +395,7 @@ void RomLibrary::save() const
         { QStringLiteral("romFolders"), QJsonArray::fromStringList(m_rom_folders) },
         { QStringLiteral("scanOnStart"), m_scan_on_start },
         { QStringLiteral("systems"), systems },
+        { QStringLiteral("customSystems"), m_custom_systems },
     };
     QDir().mkpath(QFileInfo(settings_path()).absolutePath());
     QSaveFile file(settings_path());
@@ -523,12 +561,12 @@ QVariantList RomLibrary::systemsList() const
     for (const auto& entry : m_systems) {
         const SystemState& st = entry.second;
         const CatalogSystem* sys = catalog.byId(entry.first);
-        if (!sys || st.games == 0)
+        if (!sys || (st.games == 0 && !st.added))
             continue;
         const CatalogEmulator* emu = sys->emulator(chosenEmulator(*sys));
         out << QVariantMap {
             { QStringLiteral("id"), sys->id },
-            { QStringLiteral("name"), sys->name },
+            { QStringLiteral("name"), displayName(*sys) },
             { QStringLiteral("shortName"), sys->shortName },
             { QStringLiteral("games"), st.games },
             { QStringLiteral("folders"), st.folders },
@@ -539,9 +577,329 @@ QVariantList RomLibrary::systemsList() const
             { QStringLiteral("command"), commandFor(*sys) },
             { QStringLiteral("customCommand"), st.command },
             { QStringLiteral("link"), st.link },
+            // DECKOS: Settings › Systems
+            { QStringLiteral("icon"), st.icon },
+            { QStringLiteral("added"), st.added },
+            { QStringLiteral("custom"), customIndex(sys->id) >= 0 },
+            { QStringLiteral("achievementType"), achievementType(sys->id) },
         };
     }
     return out;
+}
+
+QString RomLibrary::displayName(const CatalogSystem& sys) const
+{
+    const auto it = m_systems.find(sys.id);
+    return it != m_systems.cend() && !it->second.name.isEmpty() ? it->second.name : sys.name;
+}
+
+
+// --- DECKOS: Settings › Systems -------------------------------------------------------------------------
+
+namespace {
+const QStringList& achievement_types()
+{
+    static const QStringList types { QStringLiteral("auto"), QStringLiteral("ra"), QStringLiteral("off"), QStringLiteral("goldberg"),
+                                     QStringLiteral("ps3"), QStringLiteral("vita"), QStringLiteral("ps4") };
+    return types;
+}
+
+QString achievement_type_name(const QString& type)
+{
+    if (type == QLatin1String("ra")) return QObject::tr("RetroAchievements");
+    if (type == QLatin1String("off")) return QObject::tr("Off");
+    if (type == QLatin1String("goldberg")) return QObject::tr("Steam (GoldBerg, offline)");
+    if (type == QLatin1String("ps3")) return QObject::tr("PS3 trophies (ARMSX3 / RPCS3)");
+    if (type == QLatin1String("vita")) return QObject::tr("PS Vita trophies (Vita3K)");
+    if (type == QLatin1String("ps4")) return QObject::tr("PS4 trophies (shadPS4 / Bachata)");
+    return QObject::tr("Automatic");
+}
+
+QString slug(const QString& name)
+{
+    QString out;
+    for (const QChar ch : name.toLower()) {
+        if (ch.isLetterOrNumber() && ch.unicode() < 128)
+            out += ch;
+        else if (!out.endsWith(QLatin1Char('-')) && !out.isEmpty())
+            out += QLatin1Char('-');
+    }
+    while (out.endsWith(QLatin1Char('-')))
+        out.chop(1);
+    return out.isEmpty() ? QStringLiteral("system") : out;
+}
+} // namespace
+
+int RomLibrary::customIndex(const QString& system_id) const
+{
+    for (int i = 0; i < m_custom_systems.size(); i++) {
+        if (m_custom_systems.at(i).toObject().value(QStringLiteral("id")).toString() == system_id)
+            return i;
+    }
+    return -1;
+}
+
+void RomLibrary::applyCustomSystems()
+{
+    Catalog::setUserSystems(m_custom_systems);
+}
+
+QVariantList RomLibrary::presets() const
+{
+    QVariantList out;
+    for (const CatalogSystem& sys : Catalog::builtIn().systems()) {
+        const auto st = m_systems.find(sys.id);
+        out << QVariantMap {
+            { QStringLiteral("id"), sys.id },
+            { QStringLiteral("name"), sys.name },
+            { QStringLiteral("shortName"), sys.shortName },
+            { QStringLiteral("extensions"), sys.extensions },
+            { QStringLiteral("added"), st != m_systems.cend() && (st->second.added || st->second.games > 0) },
+            { QStringLiteral("games"), st != m_systems.cend() ? st->second.games : 0 },
+        };
+    }
+    std::sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
+        return QString::localeAwareCompare(a.toMap().value(QStringLiteral("name")).toString(),
+                                           b.toMap().value(QStringLiteral("name")).toString()) < 0;
+    });
+    return out;
+}
+
+QString RomLibrary::addSystem(const QString& preset_id)
+{
+    if (!Catalog::instance().byId(preset_id))
+        return QString();
+    m_systems[preset_id].added = true;
+    save();
+    emit systemsChanged();
+    return preset_id;
+}
+
+QString RomLibrary::addCustomSystem(const QString& name)
+{
+    const QString clean = name.trimmed().isEmpty() ? tr("My system") : name.trimmed();
+    QString id = QStringLiteral("custom-") + slug(clean);
+    for (int n = 2; Catalog::instance().byId(id); n++)
+        id = QStringLiteral("custom-") + slug(clean) + QLatin1Char('-') + QString::number(n);
+    m_custom_systems.append(QJsonObject {
+        { QStringLiteral("id"), id },
+        { QStringLiteral("name"), clean },
+        { QStringLiteral("shortName"), clean },
+        { QStringLiteral("folders"), QJsonArray { clean } },
+        { QStringLiteral("extensions"), QJsonArray() },
+        { QStringLiteral("emulators"), QJsonArray() },
+    });
+    applyCustomSystems();
+    m_systems[id].added = true;
+    save();
+    Log::info(LOGTAG, LOGMSG("Custom system `%1` added").arg(id));
+    emit systemsChanged();
+    return id;
+}
+
+void RomLibrary::removeSystem(const QString& system_id)
+{
+    const int custom = customIndex(system_id);
+    if (custom >= 0) {
+        m_custom_systems.removeAt(custom);
+        applyCustomSystems();
+        m_systems.erase(system_id);
+        QFile::remove(libraryDir() + QLatin1Char('/') + system_id + QStringLiteral(".metadata.pegasus.txt"));
+        save();
+        emit systemsChanged();
+        emit scanFinished(0, 1); // its games are gone: the library reloads
+        return;
+    }
+    auto it = m_systems.find(system_id);
+    if (it == m_systems.end())
+        return;
+    it->second.added = false;
+    save();
+    emit systemsChanged();
+}
+
+QVariantMap RomLibrary::systemInfo(const QString& system_id) const
+{
+    QVariantMap out;
+    const CatalogSystem* sys = Catalog::instance().byId(system_id);
+    if (!sys)
+        return out;
+    const auto it = m_systems.find(system_id);
+    const SystemState st = it != m_systems.cend() ? it->second : SystemState();
+    const CatalogEmulator* emu = sys->emulator(chosenEmulator(*sys));
+    const int custom = customIndex(system_id);
+    QVariantList choices;
+    for (const QString& type : achievement_types())
+        choices << QVariantMap { { QStringLiteral("id"), type }, { QStringLiteral("name"), achievement_type_name(type) } };
+    out.insert(QStringLiteral("id"), sys->id);
+    out.insert(QStringLiteral("name"), displayName(*sys));
+    out.insert(QStringLiteral("catalogName"), sys->name);
+    out.insert(QStringLiteral("shortName"), sys->shortName);
+    out.insert(QStringLiteral("custom"), custom >= 0);
+    out.insert(QStringLiteral("added"), st.added);
+    out.insert(QStringLiteral("games"), st.games);
+    out.insert(QStringLiteral("folders"), st.folders);
+    out.insert(QStringLiteral("link"), st.link);
+    out.insert(QStringLiteral("extensions"), sys->extensions);
+    out.insert(QStringLiteral("emulatorId"), emu ? emu->id : QString());
+    out.insert(QStringLiteral("emulatorName"), emu ? emu->name : QString());
+    out.insert(QStringLiteral("emulatorPackage"), emu ? emu->package : QString());
+    out.insert(QStringLiteral("emulatorArgs"), emu ? emu->args : QString());
+    out.insert(QStringLiteral("installed"), emu && m_installed.contains(emu->package));
+    out.insert(QStringLiteral("automatic"), st.emulator.isEmpty());
+    out.insert(QStringLiteral("command"), commandFor(*sys));
+    out.insert(QStringLiteral("customCommand"), st.command);
+    out.insert(QStringLiteral("icon"), st.icon);
+    out.insert(QStringLiteral("achievements"), st.achievements.isEmpty() ? QStringLiteral("auto") : st.achievements);
+    out.insert(QStringLiteral("achievementType"), achievementType(system_id));
+    out.insert(QStringLiteral("achievementName"), achievement_type_name(st.achievements.isEmpty() ? QStringLiteral("auto") : st.achievements));
+    out.insert(QStringLiteral("achievementTypeName"), achievement_type_name(achievementType(system_id)));
+    out.insert(QStringLiteral("achievementChoices"), choices);
+    out.insert(QStringLiteral("depth"), st.depth >= 0 ? st.depth : DEFAULT_SCAN_DEPTH);
+    out.insert(QStringLiteral("maxDepth"), MAX_SCAN_DEPTH);
+    out.insert(QStringLiteral("trophyFolder"), st.trophyFolder);
+    out.insert(QStringLiteral("raConsoleId"), sys->raConsoleId > 0 ? sys->raConsoleId : ra_console_for(sys->id, sys->name));
+    return out;
+}
+
+void RomLibrary::setSystemName(const QString& system_id, const QString& name)
+{
+    if (!Catalog::instance().byId(system_id))
+        return;
+    m_systems[system_id].name = name.trimmed();
+    save();
+    emit systemsChanged();
+    scan({ system_id }); // the collection's name is in its metadata file
+}
+
+void RomLibrary::setSystemIcon(const QString& system_id, const QString& path)
+{
+    m_systems[system_id].icon = path.trimmed();
+    save();
+    emit systemsChanged();
+}
+
+void RomLibrary::setAchievements(const QString& system_id, const QString& type)
+{
+    if (!achievement_types().contains(type))
+        return;
+    m_systems[system_id].achievements = type == QLatin1String("auto") ? QString() : type;
+    save();
+    emit systemsChanged();
+}
+
+void RomLibrary::setScanDepth(const QString& system_id, int depth)
+{
+    m_systems[system_id].depth = std::max(0, std::min(depth, MAX_SCAN_DEPTH));
+    save();
+    emit systemsChanged();
+    scan({ system_id });
+}
+
+void RomLibrary::setTrophyFolder(const QString& system_id, const QString& folder)
+{
+    m_systems[system_id].trophyFolder = folder.trimmed();
+    save();
+    emit systemsChanged();
+}
+
+void RomLibrary::setCustomExtensions(const QString& system_id, const QString& extensions)
+{
+    const int index = customIndex(system_id);
+    if (index < 0)
+        return;
+    QJsonArray list;
+    for (QString ext : extensions.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts)) {
+        while (ext.startsWith(QLatin1Char('.')) || ext.startsWith(QLatin1Char('*')))
+            ext.remove(0, 1);
+        ext = ext.toLower();
+        if (!ext.isEmpty() && !list.contains(ext))
+            list.append(ext);
+    }
+    QJsonObject obj = m_custom_systems.at(index).toObject();
+    obj.insert(QStringLiteral("extensions"), list);
+    m_custom_systems.replace(index, obj);
+    applyCustomSystems();
+    save();
+    emit systemsChanged();
+    scan({ system_id });
+}
+
+void RomLibrary::setCustomEmulator(const QString& system_id, const QString& name, const QString& args)
+{
+    const int index = customIndex(system_id);
+    if (index < 0)
+        return;
+    QString clean = args.trimmed();
+    if (clean.startsWith(QLatin1String("am start ")))
+        clean = clean.mid(9).trimmed();
+    static const QRegularExpression component(QStringLiteral("-n\\s+([A-Za-z0-9_.]+)/"));
+    const QRegularExpressionMatch m = component.match(clean);
+    QJsonArray emulators;
+    if (!clean.isEmpty()) {
+        emulators.append(QJsonObject {
+            { QStringLiteral("id"), system_id + QStringLiteral(".custom") },
+            { QStringLiteral("name"), name.trimmed().isEmpty() ? tr("My emulator") : name.trimmed() },
+            { QStringLiteral("package"), m.hasMatch() ? m.captured(1) : QString() },
+            { QStringLiteral("args"), clean },
+            { QStringLiteral("isDefault"), true },
+        });
+    }
+    QJsonObject obj = m_custom_systems.at(index).toObject();
+    obj.insert(QStringLiteral("emulators"), emulators);
+    m_custom_systems.replace(index, obj);
+    applyCustomSystems();
+    m_systems[system_id].emulator.clear();
+    save();
+    emit systemsChanged();
+    scan({ system_id });
+}
+
+QString RomLibrary::achievementType(const QString& system_id) const
+{
+    const auto it = m_systems.find(system_id);
+    const QString set = it != m_systems.cend() ? it->second.achievements : QString();
+    if (!set.isEmpty() && set != QLatin1String("auto"))
+        return set;
+    // automatic: Steam games through GoldBerg, PlayStation 3 / Vita / 4 through the emulators' trophies,
+    // the rest through RetroAchievements
+    if (system_id == QLatin1String("windows")) return QStringLiteral("goldberg");
+    if (system_id == QLatin1String("ps3")) return QStringLiteral("ps3");
+    if (system_id == QLatin1String("vita")) return QStringLiteral("vita");
+    if (system_id == QLatin1String("ps4")) return QStringLiteral("ps4");
+    return QStringLiteral("ra");
+}
+
+QString RomLibrary::systemIdForGame(QObject* game_obj) const
+{
+    auto* game = qobject_cast<model::Game*>(game_obj);
+    if (!game)
+        return QString();
+    // DeckOS's own metadata files name the collection by the system's id ("shortname: windows");
+    // others (Pegasus / ES-DE metadata) by a folder-like short name
+    for (const model::Collection* c : game->collectionsModel()->entries()) {
+        if (Catalog::instance().byId(c->shortName()))
+            return c->shortName();
+    }
+    for (const model::Collection* c : game->collectionsModel()->entries()) {
+        if (const CatalogSystem* sys = Catalog::instance().byFolderName(c->shortName()))
+            return sys->id;
+        if (const CatalogSystem* sys = Catalog::instance().byFolderName(c->name()))
+            return sys->id;
+    }
+    return QString();
+}
+
+QString RomLibrary::achievementTypeForGame(QObject* game) const
+{
+    const QString id = systemIdForGame(game);
+    return id.isEmpty() ? QStringLiteral("ra") : achievementType(id);
+}
+
+QString RomLibrary::trophyFolderForGame(QObject* game) const
+{
+    const auto it = m_systems.find(systemIdForGame(game));
+    return it != m_systems.cend() ? it->second.trophyFolder : QString();
 }
 
 
@@ -591,13 +949,17 @@ void RomLibrary::startScan(const QStringList& system_ids, bool foreground)
 
     const QStringList roots = m_rom_folders;
     std::map<QString, QString> links;
+    std::map<QString, int> depths;
     for (const auto& entry : m_systems) {
         if (!entry.second.link.isEmpty())
             links.emplace(entry.first, entry.second.link);
+        if (entry.second.depth >= 0)
+            depths.emplace(entry.first, entry.second.depth);
     }
     std::shared_ptr<ScanProgress> progress = m_scan_progress;
-    m_watcher.setFuture(QtConcurrent::run([roots, scope, links, progress]() {
-        return scan_rom_folders(Catalog::instance(), roots, scope, links, progress.get());
+    const Catalog* catalog = &Catalog::instance(); // (kept alive while the user edits systems)
+    m_watcher.setFuture(QtConcurrent::run([catalog, roots, scope, links, progress, depths]() {
+        return scan_rom_folders(*catalog, roots, scope, links, progress.get(), depths);
     }));
 }
 
@@ -664,7 +1026,7 @@ bool RomLibrary::writeSystemFile(const CatalogSystem& sys, const ScannedSystem& 
     QTextStream out(&text);
     out << "# Generated by DeckOS from your ROM folders - rewritten on every scan, do not edit.\n"
         << "# Change the emulator or its command in DeckOS: Settings > Emulators.\n"
-        << "collection: " << metadata_escape(sys.name) << '\n'
+        << "collection: " << metadata_escape(displayName(sys)) << '\n'
         << "shortname: " << sys.id << '\n';
     const QString command = commandFor(sys);
     if (!command.isEmpty())

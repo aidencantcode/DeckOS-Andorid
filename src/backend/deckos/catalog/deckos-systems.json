@@ -240,7 +240,9 @@
     },
     {
       "id": "windows",
-      "folders": ["steam", "pc", "Windows (PC)", "winlator", "gamehub", "gamenative"],
+      "name": "Steam",
+      "shortName": "Steam",
+      "folders": ["steam", "pc", "Windows (PC)", "winlator", "gamehub", "gamenative", "Windows"],
       "emulators": [
         { "id": "windows.winlator.ludashi", "name": "Winlator Ludashi", "recommended": true, "extensions": ["desktop"],
           "note": "A .desktop shortcut exported from Winlator (it carries the game's Steam id too)" },

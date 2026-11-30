@@ -402,3 +402,48 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
   - Builds sharing an app id can't be told apart: Vita3K/Vita3K-Plus, Eden/Eglantine/Eden-NS2, NetherSX2 patch/classic, and the GameHub family.
   - The GameHub family's Store rows open their release pages: which asset carries which app id wasn't checked.
 - **Alternatives:** a per-game emulator picker (still wanted; later); reading PARAM.SFO for PS3/PS4 title ids; checking that an emulator's activity exists to tell same-id builds apart (PackageManager can't, the class names are the same).
+
+## 2026-11-30 — Systems tab, GoldBerg offline Steam achievements, PlayStation trophies, permissions page
+
+- **Owner request:**
+  - A Systems tab to add systems (DeckOS presets or their own) and set each one's name, icon, folder, sub-folder depth, emulator, command and achievement type.
+  - Offline Steam achievements through GoldBerg (fork recommended, the original as a fallback, both installable and removable per game and in every game at once), with popups and the Achievements tab.
+  - PS3/Vita/PS4 trophies read from the emulators.
+  - Every permission on one page, plus "run in background".
+  - A scrolling settings list, and System renamed About.
+- **The owner's position on GoldBerg (stated 2026-11-30):** local achievements only; nothing goes to Steam; for their own offline/repacked Windows games, to feel like a console.
+  - DeckOS only swaps `steam_api(64).dll` and writes GoldBerg's settings. It strips no DRM (no Steamless), and it adds no DLC switches.
+  - GoldBerg's builds are downloaded on request from their official sources (GitHub releases of Detanup01/gbe_fork; the original's last GitLab build, job 4247811310), never bundled.
+- **Formats** (checked against the sources):
+  - **gbe_fork:**
+    - `steam_settings/configs.user.ini [user::saves] local_save_path` is relative to the DLL.
+    - Unlocks go to `<saves>/<appid>/achievements.json` as `{ name: { earned, earned_time } }`.
+    - The list is `steam_settings/achievements.json`, with icons in `steam_settings/achievement_images/`.
+  - **The original:** `local_save.txt` sits beside the DLL and holds the save folder's name. Its 0.2.5 DLL doesn't hold "Goldberg SteamEmu Saves" as one string, so DeckOS tells the builds apart by `GSE Saves` / `configs.user.ini` (fork) versus `steam_settings` + `local_save.txt` / `force_account_name` (original).
+  - **RPCS3 / ARMSX3 TROPUSR.DAT:** big-endian. The record stride is 16 + `entries_size` (ARMSX3's TrophyRepository.kt notes the same trap), and times are CellRtcTicks.
+  - **Vita3K TROPUSR.DAT:** its own little-endian layout (np/trophy/context.cpp); names come from `TROP_01.SFM` / `TROP.SFM`.
+  - **shadPS4:** `home/<user>/trophy/<NPCOMMID>.xml`, with `unlockstate`/`timestamp` attributes (np_trophy.cpp).
+- **Why the save folder moves into the game's folder (`steam_saves/`):** DeckOS can read it there, while the Wine prefix's AppData sits inside Winlator's private data.
+  - A repack that already sets a relative `local_save_path` keeps its own.
+  - Saves a game kept in AppData under another emulator don't carry over (stated on the page).
+  - Remove restores every file DeckOS replaced or changed (listed in `deckos_goldberg.json` in the game's folder) and keeps `steam_saves/`.
+- **Achievement lists:**
+  - The game's own `steam_settings/achievements.json` (repacks usually ship one).
+  - Else Steam's `ISteamUserStats/GetSchemaForGame` with the owner's Steam Web API key. It's stored like the scraper keys and never logged; its URL holds the key, so failures log only the HTTP status.
+  - There is no keyless official source for API names.
+- **7z:** gbe_fork publishes Windows builds as `.7z` only, so DeckOS vendors the LZMA SDK's C decoder (`thirdparty/lzma`, tag 26.06, public domain; listed in the licenses screen).
+  - It is tested with Copy and PPMd archives made by Windows' `tar.exe`, which can't write LZMA.
+  - **Windows Defender quarantines gbe_fork's archive** (a Steam emulator: "hack tool"). The PC build can't download it, and the PC test used stand-in DLLs. Android has no such scanner.
+- **Unlock popups:** Qt's event loop sleeps while a game is in front (`android.app.background_running=false`).
+  - So `AchievementPopup.java` (session service side) polls the running game's unlock files every 2 s, only on change. It shows a card in an overlay window (or the accessibility service's), else a heads-up notification, plus a synthesized chime (`deckos_achievement.wav`, made for DeckOS).
+  - On PC, C++ polls and the theme shows a toast.
+- **Emulator folders hidden in Android/data:** PServer/root runs `find … -name trophy | tar` into a file DeckOS created. The privileged shell may only write into DeckOS's own files (Privileged.java). DeckOS unpacks the tar itself (`archive::untar`), at most once a minute per folder.
+- **Custom systems** are kept in `rom_library.json` (`customSystems`, catalog format) and merged onto the built-in catalog.
+  - `Catalog::instance()` now returns the newest merged generation; older ones stay alive so a scan thread's reference stays valid.
+- **Windows renamed "Steam"** (owner calls it that; the id `windows` and its folder names stay).
+- **PC test hook:** `DECKOS_OPEN_GAME=<title>[|achievements|goldberg]` opens a game page at start (PC only).
+  - With the PC in use, the test window can't take keyboard focus, so `tools/drive-window.ps1` also got mouse-wheel steps.
+- **Alternatives:**
+  - Reading GoldBerg's default AppData saves inside Winlator with root: per-fork and per-container paths, fragile.
+  - Bundling GoldBerg's DLLs in the APK: licensing obligations and staleness.
+  - Generating lists through Steam's network login (gbe_fork's generate_emu_config): needs the owner's Steam account; not done.

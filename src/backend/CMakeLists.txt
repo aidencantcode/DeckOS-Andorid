@@ -54,6 +54,7 @@ target_link_libraries(pegasus-backend PUBLIC
     SortFilterProxyModel
     rcheevos # DECKOS
     miniz # DECKOS: zipped ROMs
+    lzma # DECKOS: .7z
 )
 
 include(PegasusCommonProps)

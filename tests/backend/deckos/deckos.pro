@@ -3,6 +3,7 @@ TEMPLATE = subdirs
 SUBDIRS += \
     feeds \
     gameoverrides \
+    goldberg \
     ingame \
     ramatcher \
     romlibrary \

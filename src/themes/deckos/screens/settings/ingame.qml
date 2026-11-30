@@ -64,6 +64,11 @@ DeckSettingsPage {
     function buildRows() {
         if (showingInfo) return infoRows()
         var r = []
+        // DECKOS: the permissions these need (overlay, usage access, notifications, the shortcut's
+        // accessibility service) are all in Settings › Permissions and Access now
+        r.push({ type: "button", label: "Permissions and Access",
+                 desc: "Display over other apps, usage access, notifications, the controller shortcut...",
+                 activate: function () { if (typeof theme !== "undefined" && theme) theme.openSettingsPage("settings/permissions.qml") } })
         r.push({ type: "section", label: "Quick Access menu" })
         r.push({ type: "toggle", label: "In-game notification",
                  desc: function () {
@@ -73,12 +78,6 @@ DeckSettingsPage {
                  value: function () { return ig ? ig.notification : false },
                  enabled: function () { return !!ig },
                  toggle: function () { if (ig) ig.notification = !ig.notification } })
-        r.push({ type: "button", label: "Allow DeckOS notifications",
-                 desc: function () { return ig && ig.notificationBlocked ? "Android › Notifications for DeckOS: turn them on, and the \"In-game\" category"
-                                                                         : "Allowed" },
-                 value: function () { return ig && !ig.notificationBlocked && android ? "✓" : "" },
-                 enabled: function () { return android && ig.notificationBlocked },
-                 activate: function () { if (ig) ig.openNotificationSettings() } })
         // DECKOS: with PServer / root DeckOS sees the game's process: play time can count while it runs,
         // like Steam (a game left open behind DeckOS still counts), not only while it's in front
         r.push({ type: "toggle", label: "Count play time while the game runs",
@@ -91,37 +90,17 @@ DeckSettingsPage {
                  value: function () { return ig ? (ig.processTracking && ig.countWhileRunning) : false },
                  enabled: function () { return android && ig.processTracking },
                  toggle: function () { if (ig) ig.countWhileRunning = !ig.countWhileRunning } })
-        r.push({ type: "button", label: "Play time in front",
-                 desc: function () {
-                     if (!android) return "Which app is in front, for counting only while the game is (Android)"
-                     if (ig.usageAccess) return "DeckOS can tell when the game it opened is in front"
-                     if (ig.privileged) return "Needs usage access - DeckOS gives it itself at the next launch, or now"
-                     return "Needs usage access: Android › Usage access › DeckOS"
-                 },
-                 value: function () { return ig && ig.usageAccess ? "✓" : "" },
-                 enabled: function () { return android && !ig.usageAccess },
-                 activate: function () { if (ig) ig.allowUsageAccess() } })
         r.push({ type: "choice", label: "Controller shortcut",
                  desc: function () {
                      if (!android) return "Android only"
                      if (ig.shortcutRunning) return "Opens the menu over any game"
-                     return ig.shortcutEnabled ? "On, but Android hasn't started it - see below"
-                                               : "Needs DeckOS's accessibility service - turn it on below"
+                     return ig.shortcutEnabled ? "On, but Android hasn't started it - Settings › Permissions and Access"
+                                               : "Needs DeckOS's accessibility service - Settings › Permissions and Access"
                  },
                  value: function () { return ig ? ingamePage.shortcutNames[ig.shortcut] : "Off" },
                  enabled: function () { return !!ig },
                  next: function () { ig.shortcut = ingamePage.cycle(ig.shortcut, 4, 1) },
                  prev: function () { ig.shortcut = ingamePage.cycle(ig.shortcut, 4, -1) } })
-        r.push({ type: "button", label: "Turn on the controller shortcut",
-                 desc: function () {
-                     if (ig && ig.shortcutRunning) return "Running"
-                     if (ig && ig.privileged) return "DeckOS turns it on itself (AYN / Retroid, or root)"
-                     if (ig && ig.shortcutEnabled) return "Blocked: App info › ⋮ › Allow restricted settings, then again"
-                     return "Android › Accessibility › DeckOS controller shortcut"
-                 },
-                 value: function () { return ig && ig.shortcutRunning ? "✓" : "" },
-                 enabled: function () { return android && !ig.shortcutRunning },
-                 activate: function () { if (ig) ig.enableShortcut() } })
         r.push({ type: "toggle", label: "Keep game running",
                  desc: "The game keeps running behind the menu instead of pausing. Needs \"Display over other apps\".",
                  value: function () { return ig ? ig.keepRunning : false },
@@ -151,21 +130,13 @@ DeckSettingsPage {
                  value: function () { return ig ? ig.showFps : false },
                  enabled: function () { return !!ig },
                  toggle: function () { if (ig) ig.showFps = !ig.showFps } })
-        r.push({ type: "button", label: "Allow drawing over games",
-                 desc: function () {
-                     if (!android) return "Android only"
-                     return ig.overlayAllowed ? "Allowed" : "Android's \"Display over other apps\" - for the performance overlay and Keep game running"
-                 },
-                 value: function () { return ig && ig.overlayAllowed ? "✓" : "" },
-                 enabled: function () { return android && !ig.overlayAllowed },
-                 activate: function () { if (ig) ig.requestOverlayPermission() } })
 
         r.push({ type: "section", label: "Game launch" })
         r.push({ type: "toggle", label: "Hide emulator loading screens",
                  desc: function () {
                      if (!android) return "Android only"
                      if (typeof theme !== "undefined" && theme && !theme.gameLaunchingAnimation) return "Needs the game launch animation (Settings › Accessibility)"
-                     if (!ig.launchCoverPossible) return "Needs \"Display over other apps\" (above) or the controller shortcut"
+                     if (!ig.launchCoverPossible) return "Needs \"Display over other apps\" or the controller shortcut (Permissions and Access)"
                      return "The launch screen stays over the game while it starts, then fades away to it. With the controller shortcut on, any button shows the game sooner."
                  },
                  value: function () { return ig ? ig.launchCover : false },

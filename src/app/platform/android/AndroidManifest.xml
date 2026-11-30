@@ -176,6 +176,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- DECKOS: Settings › Permissions and Access › Run in the background - Android's battery
+         optimization exemption (the session service and achievement popups keep running behind games) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- DECKOS: underclocking - re-apply the profile after a restart -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- DECKOS: Quick Access "Exit game" without PServer - stop the emulator once it's in the background -->

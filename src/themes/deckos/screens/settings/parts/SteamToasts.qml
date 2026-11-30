@@ -18,6 +18,7 @@ Item {
             title: n.title || "",
             text: n.text || "",
             icon: n.icon || "i",
+            image: n.image || "", // DECKOS: a picture instead of the icon glyph (an achievement's badge)
             progress: (n.progress === undefined || n.progress === null) ? -1 : Number(n.progress),
             until: n.timeout === 0 ? 0 : Date.now() + (n.timeout || 4000)
         }
@@ -97,13 +98,22 @@ Item {
                 anchors.left: parent.left
                 anchors.leftMargin: 16 * toasts.unit
                 anchors.verticalCenter: parent.verticalCenter
-                color: "#1A9FFF"
+                color: badge.status === Image.Ready ? "transparent" : "#1A9FFF"
                 Text {
                     anchors.centerIn: parent
+                    visible: badge.status !== Image.Ready
                     text: model.icon
                     color: "white"
                     font.family: icons.name
                     font.pixelSize: 42 * toasts.unit
+                }
+                Image {
+                    id: badge
+                    anchors.fill: parent
+                    source: model.image
+                    sourceSize: Qt.size(128, 128)
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
                 }
             }
             Column {

@@ -42,6 +42,7 @@ FocusScope {
     // (именно это значение читают страницы типа general.qml)
     property int activeZone:     0
     property int activeMenuIndex: 0
+    onActiveMenuIndexChanged: left.ensureVisible(activeMenuIndex) // DECKOS: the section list scrolls
 
         property int focusZone: 1
 
@@ -139,11 +140,36 @@ FocusScope {
 
                 property var buttons: []
 
-                Column {
-                    id: leftButtonColumn
-                    width: parent.width
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 0
+                // DECKOS: more sections than fit on the screen: the list scrolls (between the top and
+                // bottom bars) and keeps the selected one in view
+                Flickable {
+                    id: leftFlick
+                    anchors.fill: parent
+                    anchors.topMargin: root.topH + 6
+                    anchors.bottomMargin: root.topH + 6
+                    contentWidth: width
+                    contentHeight: leftButtonColumn.height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    Behavior on contentY { NumberAnimation { duration: 160; easing.type: Easing.OutQuad } }
+
+                    Column {
+                        id: leftButtonColumn
+                        width: leftFlick.width
+                        y: Math.max(0, (leftFlick.height - height) / 2) // centred while everything fits
+                        spacing: 0
+                    }
+                }
+                function ensureVisible(i) {
+                    if (i < 0 || i >= buttons.length) return
+                    var b = buttons[i]
+                    var top = b.y + leftButtonColumn.y
+                    var bottom = top + b.height
+                    if (top < leftFlick.contentY + 8)
+                        leftFlick.contentY = Math.max(0, top - b.height * 0.5)
+                    else if (bottom > leftFlick.contentY + leftFlick.height - 8)
+                        leftFlick.contentY = Math.min(Math.max(0, leftFlick.contentHeight - leftFlick.height),
+                                                      bottom - leftFlick.height + b.height * 0.5)
                 }
 
                 Component {
@@ -152,7 +178,7 @@ FocusScope {
                     Rectangle {
                         id: btnRoot
                         width: parent.width
-                        height: Math.max(58, Math.min(90, (root.height - 260) / 12)) // DECKOS: 12 sections must fit (was 90)
+                        height: 78 // DECKOS: the list scrolls now (was 90, then squeezed to fit 12 sections)
 
                         property string title: ""
                         property int    buttonIndex: 0
@@ -169,18 +195,34 @@ FocusScope {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 35
 
-                            Text {
-                                text: btnRoot.icon
-                                font.family: icons.name
-                                font.pixelSize: 40
-                                color: "white"
+                            // DECKOS: the icon font's glyph, or a DeckOS icon (assets/menu-icons/*.svg)
+                            Item {
+                                width: 44; height: 44
                                 anchors.verticalCenter: parent.verticalCenter
+                                Text {
+                                    visible: !btnRoot.icon.endsWith(".svg")
+                                    anchors.centerIn: parent
+                                    text: visible ? btnRoot.icon : ""
+                                    font.family: icons.name
+                                    font.pixelSize: 40
+                                    color: "white"
+                                }
+                                Image {
+                                    visible: btnRoot.icon.endsWith(".svg")
+                                    anchors.centerIn: parent
+                                    width: 36; height: 36
+                                    source: visible ? btnRoot.icon : ""
+                                    sourceSize: Qt.size(72, 72)
+                                    smooth: true
+                                }
                             }
                             Text {
+                                width: left.width - 40 - 44 - 35 - 24
                                 text: btnRoot.title
                                 font.pixelSize: 30
                                 font.family: bold.name
                                 color: "white"
+                                elide: Text.ElideRight
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -203,10 +245,12 @@ FocusScope {
                     // DECKOS: Library and Profile added (Pegasus settings + user profile live here now)
                     var pages = [
                         ["General",       "w", "settings/general.qml"],
+                        ["Systems",       "../assets/menu-icons/systems.svg", "settings/systems.qml"], /* DECKOS: add / edit systems */
                         ["Library",       "L", "settings/library.qml"],
                         ["Collections",   "L", "settings/collections.qml"], /* DECKOS: hide, rename, games folder */
                         ["Scraping",      "♠︎", "settings/scraping.qml"], /* DECKOS: was in Library */
                         ["Emulators",     "D", "settings/emulators.qml"],
+                        ["GoldBerg",      "../assets/menu-icons/trophy.svg", "settings/goldberg.qml"], /* DECKOS: offline Steam achievements */
                         ["Updates",       "♠︎", "settings/updates.qml"], /* DECKOS: DeckOS and emulator updates */
                         ["Profile",       "F", "settings/profile.qml"],
                         ["Sound",         "S", "settings/sound.qml"],
@@ -215,7 +259,8 @@ FocusScope {
                         ["High Contrast", "●", "settings/highcontrast.qml"],
                         ["Customization", "☆", "settings/customization.qml"],
                         ["Controller",    "G", "settings/controller.qml"],
-                        ["System",        "М", "settings/system.qml"]
+                        ["Permissions and Access", "../assets/menu-icons/shield.svg", "settings/permissions.qml"], /* DECKOS: every Android permission */
+                        ["About",         "../assets/menu-icons/info.svg", "settings/system.qml"] /* DECKOS: was System */
                     ]
                     var btns = []
                     for (var i = 0; i < pages.length; i++)

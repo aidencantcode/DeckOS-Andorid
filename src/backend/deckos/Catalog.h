@@ -6,6 +6,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -59,7 +60,13 @@ struct CatalogSystem {
 
 class Catalog {
 public:
+    /// the built-in catalog with the user's own systems (Settings › Systems) on top
     static const Catalog& instance();
+    /// DECKOS: the user's own systems, in deckos-systems.json's format (merged like it, last). Makes a new
+    /// catalog; the earlier ones stay alive, so a scan running on another thread keeps a valid one.
+    static void setUserSystems(const QJsonArray& systems);
+    /// DECKOS: the built-in catalog alone
+    static const Catalog& builtIn();
     /// a catalog read from another file (tests)
     explicit Catalog(const QString& json_path);
 
@@ -76,6 +83,8 @@ public:
     /// multidisc), lists are extended (folders, extensions, gameFolders) and emulators with the same id
     /// replace the catalog's, others are added (an isDefault one becomes the only default)
     void merge(const QString& json_path);
+    /// the same from systems already read
+    void mergeSystems(const QJsonArray& systems);
 
 private:
     void addSystem(const QJsonObject&);

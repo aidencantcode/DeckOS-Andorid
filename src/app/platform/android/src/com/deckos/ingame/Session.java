@@ -103,6 +103,8 @@ public final class Session {
             sBackground = false;
             resetPlayTime();
             sGameLaunched = true;
+            // GoldBerg (offline Steam achievements): the popup watches this game's unlock files
+            AchievementPopup.start(o.optJSONObject("goldberg"));
             GameProcess.start();
             Foreground.startSession(startedAt);
             if (sApp != null && !Foreground.usageAllowed(sApp) && Foreground.grantUsage(sApp))
@@ -304,6 +306,24 @@ public final class Session {
         return Privileged.available();
     }
 
+    /// Trophies (C++): an emulator folder Android hides from other apps (Android/data/<package>) read
+    /// through PServer / root. Its "trophy" folders go into a tar in DeckOS's own folder (the privileged
+    /// shell can only write into files DeckOS made), then "done" into <tar>.done. Returns the tar's
+    /// path, "" without PServer / root.
+    public static String copyTrophyFolders(String src, String name) {
+        if (sApp == null || src == null || name == null || !Privileged.available())
+            return "";
+        java.io.File tar = Privileged.outputFile(sApp, "trophies-" + name + ".tar");
+        java.io.File done = Privileged.outputFile(sApp, "trophies-" + name + ".tar.done");
+        String s = Privileged.quote(src);
+        String body = "if cd " + s + " 2>/dev/null; then\n"
+            + "  dirs=$(find . -maxdepth 7 -type d -name trophy 2>/dev/null)\n"
+            + "  [ -n \"$dirs\" ] && tar -cf - $dirs > " + Privileged.quote(tar.getAbsolutePath()) + " 2>/dev/null\n"
+            + "fi\n"
+            + "echo done > " + Privileged.quote(done.getAbsolutePath());
+        return Privileged.runScript(sApp, "copy-trophies.sh", body) ? tar.getAbsolutePath() : "";
+    }
+
     public static String deviceInfo() {
         return sApp == null ? "" : DeviceControl.deviceInfo(sApp);
     }
@@ -403,6 +423,7 @@ public final class Session {
         sGameLaunched = false;
         sBackground = false;
         GameProcess.stop();
+        AchievementPopup.stop();
     }
 
 
@@ -453,6 +474,7 @@ public final class Session {
         sGameLaunched = false;
         sBackground = false;
         GameProcess.stop();
+        AchievementPopup.stop();
     }
 
     /// PServer or root: DeckOS can tell when the game's process ends (and stop it)

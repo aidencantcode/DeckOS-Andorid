@@ -10,6 +10,9 @@
 #include "Updates.h"
 #include "Web.h"
 #include "DeviceDownloads.h"
+#include "Goldberg.h"
+#include "Permissions.h"
+#include "Trophies.h"
 #include "InGame.h"
 #include "MediaLibrary.h"
 #include "Underclock.h"
@@ -50,7 +53,12 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
     , m_updates(new Updates(this))
     , m_web(new Web(this))
     , m_device_downloads(new DeviceDownloads(this))
+    , m_goldberg(new Goldberg(this))
+    , m_trophies(new Trophies(this))
+    , m_permissions(new Permissions(this))
 {
+    // the in-game popup for GoldBerg achievements needs the running game's unlock files
+    m_ingame->setGoldberg(m_goldberg);
     // a scan that changed system files reloads the library (from the cache for everything else)
     connect(m_library, &RomLibrary::scanFinished, this, [this](int, int changed) {
         if (changed > 0)
@@ -83,6 +91,30 @@ QObject* DeckosApi::updatesObj() const
 QObject* DeckosApi::webObj() const
 {
     return m_web;
+}
+
+QObject* DeckosApi::goldbergObj() const
+{
+    return m_goldberg;
+}
+
+QObject* DeckosApi::trophiesObj() const
+{
+    return m_trophies;
+}
+
+QObject* DeckosApi::permissionsObj() const
+{
+    return m_permissions;
+}
+
+QString DeckosApi::testOpenGame() const
+{
+#ifdef Q_OS_ANDROID
+    return QString();
+#else
+    return qEnvironmentVariable("DECKOS_OPEN_GAME");
+#endif
 }
 
 QObject* DeckosApi::deviceDownloadsObj() const

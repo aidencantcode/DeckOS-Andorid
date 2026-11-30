@@ -24,6 +24,9 @@ class LibraryStats;
 class Updates;
 class Web;
 class DeviceDownloads;
+class Goldberg;
+class Trophies;
+class Permissions;
 
 class DeckosApi : public QObject {
     Q_OBJECT
@@ -51,6 +54,14 @@ class DeckosApi : public QObject {
     Q_PROPERTY(QObject* web READ webObj CONSTANT)
     /// other apps' downloads for the Downloads page (DeviceDownloads.h)
     Q_PROPERTY(QObject* deviceDownloads READ deviceDownloadsObj CONSTANT)
+    /// offline Steam achievements: GoldBerg in Windows games' folders (Goldberg.h)
+    Q_PROPERTY(QObject* goldberg READ goldbergObj CONSTANT)
+    /// PlayStation trophies the emulators keep (Trophies.h)
+    Q_PROPERTY(QObject* trophies READ trophiesObj CONSTANT)
+    /// Settings › Permissions and Access (Permissions.h)
+    Q_PROPERTY(QObject* permissions READ permissionsObj CONSTANT)
+    /// PC test hook: DECKOS_OPEN_GAME=<title>[|achievements] opens that game's page at start ("" on Android)
+    Q_PROPERTY(QString testOpenGame READ testOpenGame CONSTANT)
 
 public:
     explicit DeckosApi(model::ApiObject* api, QObject* parent = nullptr);
@@ -96,6 +107,10 @@ public:
     QObject* updatesObj() const;
     QObject* webObj() const;
     QObject* deviceDownloadsObj() const;
+    QObject* goldbergObj() const;
+    QObject* trophiesObj() const;
+    QObject* permissionsObj() const;
+    QString testOpenGame() const;
     Updates* updates() const { return m_updates; }
     InGame* ingame() const { return m_ingame; }
     UserCollections* collections() const { return m_collections; }
@@ -121,6 +136,9 @@ private:
     Updates* const m_updates;
     Web* const m_web;
     DeviceDownloads* const m_device_downloads;
+    Goldberg* const m_goldberg;
+    Trophies* const m_trophies;
+    Permissions* const m_permissions;
     bool m_started = false;
 };
 
