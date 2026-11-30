@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.1.9 — 2026-11-30
 **Systems, offline Steam achievements with GoldBerg, PlayStation trophies, and every permission in one place.**
 - **Settings, reorganised:**
   - The section list scrolls now: it had more sections than fit on the screen.
