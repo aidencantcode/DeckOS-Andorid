@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.1.8 — 2026-11-30
 **The emulator overhaul: every emulator you sent, a clearer Emulators tab, a bigger Store, and `.steam` files.**
 - **Settings › Emulators, rebuilt:**
   - It finds your installed emulators by itself when it opens, with their icons and versions.
