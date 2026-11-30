@@ -7,7 +7,7 @@
 #            A new phase starts at build 0: 0.0.15 -> (-Phase 1) -> 0.1.0, then 0.1.1, 0.1.2...
 #   -DryRun  print the version and release notes, change nothing.
 #   -Build   this build's number instead of the next one (it must be higher): -Build 95 -> 0.1.95
-param([int]$Phase = -1, [int]$Build = -1, [switch]$DryRun, [string]$Trailer)
+param([int]$Phase = -1, [Alias('Build')][int]$BuildNumber = -1, [switch]$DryRun, [string]$Trailer)
 . "$PSScriptRoot\env.ps1"
 # git writes progress and "no tags yet" to stderr, which Windows PowerShell 5.1 turns into terminating
 # errors under 'Stop'. Every git call below is checked through its exit code instead.
@@ -45,9 +45,9 @@ $major = [int]$lm.Groups[1].Value; $lastPhase = [int]$lm.Groups[2].Value; $lastB
 if ($Phase -lt 0) { $Phase = $lastPhase }
 if ($Phase -lt $lastPhase) { Stop-Ship "phase $Phase is older than the last release $last" }
 $build = if ($Phase -eq $lastPhase) { $lastBuild + 1 } else { 0 }  # a new phase: x.y.0
-if ($Build -ge 0) {
-    if ($Phase -eq $lastPhase -and $Build -le $lastBuild) { Stop-Ship "build $Build is not above the last release $last" }
-    $build = $Build
+if ($BuildNumber -ge 0) {  # (not $Build: PowerShell names ignore case, $build is the computed one)
+    if ($Phase -eq $lastPhase -and $BuildNumber -le $lastBuild) { Stop-Ship "build $BuildNumber is not above the last release $last" }
+    $build = $BuildNumber
 }
 if ($build -gt 999) { Stop-Ship 'build number above 999 - versionCode would overflow into the next phase' }
 $version = "$major.$Phase.$build"

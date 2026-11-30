@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**The 0.1.10 build under its intended number.** 0.1.10 went out under the wrong number by mistake: `ship.ps1 -Build` didn't take effect. The features are the same; see 0.1.10 below.
+- `tools/ship.ps1 -Build N` works now.
 
 ## 0.1.10 — 2026-11-30
 **Several folders per system, child systems, and Delete / Hide for games and apps.**
