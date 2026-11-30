@@ -266,6 +266,8 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
             if (!com.deckos.ingame.AppLaunch.asHomeScreen(m_self, intent)) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // DECKOS: and for a game file handed over in an extra (ExtraUris.java)
+                com.deckos.ingame.ExtraUris.addToClipData(intent, m_self.getPackageName() + ".files");
             }
             else {
                 // DECKOS: and in touch mode, like after a tap on the home screen (TouchMode.java)

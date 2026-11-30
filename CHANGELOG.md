@@ -3,6 +3,51 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**The emulator overhaul: every emulator you sent, a clearer Emulators tab, a bigger Store, and `.steam` files.**
+- **Settings › Emulators, rebuilt:**
+  - It finds your installed emulators by itself when it opens, with their icons and versions.
+  - Each system says which emulator runs it and warns when that one isn't installed.
+  - Inside a system the list goes: **Automatic**, **Installed**, then **Get an emulator**. A on an emulator you don't have downloads and installs it, or opens its website. The older, deprecated and download-less ones are behind *Show every known emulator*.
+  - Tags show **Recommended**, **RetroAchievements**, **Deprecated** and **Update**, and the file types an emulator takes. **X** gets or updates the selected emulator (the footer says which).
+  - Spoofed builds (Ludashi, AnTuTu, PUBG and Genshin app ids) and 32-bit RetroArch only show when they're installed.
+- **Every emulator you listed.** App id, screen and extras were checked against each project's source or release APK:
+  - **PlayStation:**
+    - PS1: DuckStation (recommended).
+    - PS2: ARMSX2 (recommended). NetherSX2 patch/classic are marked deprecated.
+    - PS3: ARMSX3, plus `.ps3` title-id files. PS3Native opens its app.
+    - PS4: Bachata-S4, Bachata-S4+, and Lumen (deprecated).
+    - PS5: CapyPS5 (game folders). KytyPS5 and KytyPS5 Plus open their apps.
+    - PSP: PPSSPP.
+    - PS Vita: Vita3K / Vita3K-Plus and EmuCoreV, with `.psvita` files.
+  - **Nintendo:**
+    - N64: Mupen64Plus AE Turnip, gopher64, M64Plus FZ Pro.
+    - NDS: WatermelonDS, melonDS, SeedlessDS.
+    - 3DS: AzaharPlus, Azahar, AzaharMMJ, Citra.
+    - GameCube / Wii: Dolphin.
+    - Wii U: Cemu, Fractal, Cemu Plus.
+    - Switch: Eden, Lemon, Peanuts Native (`.nup`), ScarletNX.
+  - **New Nintendo Switch 2 system** (folders `switch2`, `Switch 2`, `ns2`, `nx2`): Hokkaido, BananaNative, Eglantine.
+  - **Xbox:**
+    - Xbox: hakuX.
+    - Xbox 360: Xendroid+, XenDroid, X360 Mobile (its app id was wrong, so it never showed as installed), aX360e (deprecated).
+  - **Windows / Steam:**
+    - Winlator Ludashi, Bannerlator and WinHub take the `.desktop` shortcuts they export.
+    - GameNative, GameHub Lite / BannerHub and DroidDeck take **`.steam` files**.
+- **Fixed launches:**
+  - WatermelonDS and melonDS now get the game the way they read it.
+  - Dolphin gets it through `AutoStartFile`, so the game starts instead of Dolphin's menu.
+  - XenDroid gets the action it listens for.
+- **`.steam`, `.psvita`, `.ps4` and `.ps3` id files** follow ES-DE's convention:
+  - The file holds the id (`620`, `PCSE00000`, `CUSA12345`, `BLUS12345`), or is empty and named after it, or has `[id]` in its name.
+  - New placeholder `{file.id}` for your own commands.
+- **One folder, different file types:** each emulator now knows what files it takes. In a Windows/PC/Steam folder, `.desktop` shortcuts go to Winlator and `.steam` files go to GameNative / GameHub / DroidDeck, without any setup.
+- **Game files handed over in an extra can be opened now.** melonDS, NetherSX2, Dolphin, aX360e and Xendroid used to receive a link they weren't allowed to read.
+- **Store:**
+  - About 50 emulators: everything above that publishes an APK, each with its consoles and a note. Deprecated ones are listed last.
+  - Eden, BananaNative and CapyPS5 come from their own Forgejo servers. Nightly-only projects (Fractal, KytyPS5, eden-nx2) are followed too.
+  - Builds that install under another build's app id (Vita3K-Plus, NetherSX2 Classic, Eglantine…) are listed but don't offer updates.
+  - The **EmuHub** row at the bottom opens getemuhub.app for anything else.
+- **Updates:** emulators you don't have are looked up at most once a day, so GitHub's hourly limit isn't hit.
 
 ## 0.1.7 — 2026-11-28
 **A real What's New, Friends and Recommended; videos inside DeckOS; updates for DeckOS and your emulators; a Store and a Downloads page.**

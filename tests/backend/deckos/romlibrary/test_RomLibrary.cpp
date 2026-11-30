@@ -9,6 +9,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSet>
 #include <QTemporaryDir>
 
 
@@ -65,6 +66,8 @@ private slots:
     void scan_only_some_systems();
     void titles();
     void catalog_merge();
+    void catalog_patches_and_types();
+    void real_catalog();
     void scan_game_folders();
 
 private:
@@ -140,6 +143,85 @@ void test_RomLibrary::catalog_merge()
     QCOMPARE(snes->emulators.first().id, QStringLiteral("snes.new")); // the new default comes first
     QVERIFY(!snes->emulator(QStringLiteral("snes.ra64.snes9x"))->isDefault);
     QCOMPARE(catalog.byFolderName(QStringLiteral("PS4"))->id, QStringLiteral("ps4"));
+}
+
+void test_RomLibrary::catalog_patches_and_types()
+{
+    const QString extra = m_dir.filePath(QStringLiteral("patches.json"));
+    touch(extra,
+        "{\"systems\": ["
+        " {\"id\": \"snes\", \"remove\": [\"snes.gone\"], \"emulators\": ["
+        "  {\"id\": \"snes.ra64.snes9x\", \"name\": \"Snes9x\", \"recommended\": true, \"note\": \"Fast\", \"extensions\": [\"SFC\"]},"
+        "  {\"id\": \"snes.unknown\", \"name\": \"Not added\"},"
+        "  {\"id\": \"snes.spoof\", \"name\": \"Spoofed\", \"package\": \"com.ludashi.benchmark\", \"args\": \"-n x/.Y\"},"
+        "  {\"id\": \"snes.gone\", \"name\": \"Gone\", \"package\": \"g.o\", \"args\": \"-n g.o/.N\"}"
+        " ]}"
+        "]}");
+    deckos::Catalog catalog(m_catalog_path);
+    catalog.merge(extra);
+    const deckos::CatalogSystem* snes = catalog.byId(QStringLiteral("snes"));
+    QVERIFY(snes);
+    // a patch (no "args") relabels and keeps the command; an unknown id isn't added by one
+    const deckos::CatalogEmulator* ra = snes->emulator(QStringLiteral("snes.ra64.snes9x"));
+    QVERIFY(ra);
+    QCOMPARE(ra->name, QStringLiteral("Snes9x"));
+    QVERIFY(ra->recommended);
+    QCOMPARE(ra->note, QStringLiteral("Fast"));
+    QVERIFY(ra->args.contains(QStringLiteral("snes9x")));
+    QVERIFY(ra->isDefault);
+    QVERIFY(!snes->emulator(QStringLiteral("snes.unknown")));
+    // "remove" runs before the new entries: an id both removed and added stays added
+    QVERIFY(snes->emulator(QStringLiteral("snes.gone")));
+    // a build under a benchmark's package name is a variant
+    QVERIFY(snes->emulator(QStringLiteral("snes.spoof"))->variant);
+    QVERIFY(!ra->variant);
+    // file types: lower case; no list = everything; no type (a game folder) = taken
+    QCOMPARE(ra->extensions, QStringList { QStringLiteral("sfc") });
+    QVERIFY(ra->takes(QStringLiteral("sfc")));
+    QVERIFY(!ra->takes(QStringLiteral("smc")));
+    QVERIFY(ra->takes(QString()));
+    QVERIFY(snes->emulator(QStringLiteral("snes.spoof"))->takes(QStringLiteral("smc")));
+
+    const QString removal = m_dir.filePath(QStringLiteral("removal.json"));
+    touch(removal, "{\"systems\": [{\"id\": \"snes\", \"remove\": [\"snes.spoof\"]}]}");
+    catalog.merge(removal);
+    QVERIFY(!catalog.byId(QStringLiteral("snes"))->emulator(QStringLiteral("snes.spoof")));
+}
+
+// the catalogs that ship: every emulator can be started, ids are unique, and the hand-written fixes hold
+void test_RomLibrary::real_catalog()
+{
+    const QString dir = QFileInfo(QStringLiteral(__FILE__)).absolutePath() + QStringLiteral("/../../../../src/backend/deckos/catalog/");
+    if (!QFileInfo::exists(dir + QStringLiteral("systems.json")))
+        QSKIP("the source tree's catalog isn't next to this build");
+    deckos::Catalog catalog(dir + QStringLiteral("systems.json"));
+    const int generated = catalog.systems().size();
+    catalog.merge(dir + QStringLiteral("deckos-systems.json"));
+    QVERIFY(catalog.systems().size() > generated); // ps4, ps5, switch2
+
+    for (const deckos::CatalogSystem& sys : catalog.systems()) {
+        QSet<QString> ids;
+        for (const deckos::CatalogEmulator& emu : sys.emulators) {
+            QVERIFY2(!ids.contains(emu.id), qPrintable(emu.id + QStringLiteral(" twice")));
+            ids.insert(emu.id);
+            QVERIFY2(!emu.package.isEmpty(), qPrintable(emu.id));
+            QVERIFY2(emu.args.contains(QStringLiteral("-n ")), qPrintable(emu.id));
+            for (const QString& ext : emu.extensions)
+                QVERIFY2(sys.extensions.contains(ext), qPrintable(emu.id + QStringLiteral(" takes .") + ext));
+        }
+    }
+    const deckos::CatalogSystem* sw2 = catalog.byFolderName(QStringLiteral("Nintendo Switch 2"));
+    QVERIFY(sw2);
+    QCOMPARE(sw2->id, QStringLiteral("switch2"));
+    QCOMPARE(catalog.byFolderName(QStringLiteral("switch"))->id, QStringLiteral("switch"));
+    QVERIFY(!catalog.byId(QStringLiteral("ps3"))->emulator(QStringLiteral("ps3.com.armsx3.pkg")));
+    QVERIFY(!catalog.byId(QStringLiteral("xbox360"))->emulator(QStringLiteral("xbox360.emu.x360.mobile")));
+    QCOMPARE(catalog.byId(QStringLiteral("xbox360"))->emulator(QStringLiteral("xbox360.x360mobile"))->package, QStringLiteral("emu.x360mobile.com"));
+    const deckos::CatalogSystem* windows = catalog.byId(QStringLiteral("windows"));
+    QVERIFY(windows->emulator(QStringLiteral("windows.gamenative"))->takes(QStringLiteral("steam")));
+    QVERIFY(!windows->emulator(QStringLiteral("windows.winlator.ludashi"))->takes(QStringLiteral("steam")));
+    QVERIFY(windows->emulator(QStringLiteral("windows.gamehub.ludashi"))->variant);
+    QCOMPARE(catalog.byFolderName(QStringLiteral("steam"))->id, QStringLiteral("windows"));
 }
 
 void test_RomLibrary::scan_game_folders()

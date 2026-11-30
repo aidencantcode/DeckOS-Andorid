@@ -154,7 +154,7 @@ FocusScope {
         DeckListRow {
             readonly property var d: parent ? parent.r.data : ({})
             letter: d.id === "app" ? "D" : ""
-            icon: d.id && d.id !== "app" ? "image://androidicons/" + d.id : ""
+            icon: d.id && d.id !== "app" ? "image://androidicons/" + (d.package || d.id) : ""
             title: d.name || ""
             line: d.state === "downloading" ? "Downloading  " + Math.round((d.progress || 0) * 100) + " %"
                                               + (d.total ? "  ·  " + page.fmtSize(d.bytes) + " of " + page.fmtSize(d.total) : "")

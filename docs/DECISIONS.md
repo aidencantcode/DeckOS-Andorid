@@ -370,3 +370,35 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
 - **Why:** Coveralls would fail on the DeckOS repo (red ✗ on every push); packaging/deploy steps target upstream infrastructure; DeckOS doesn't target macOS or desktop Linux distribution. Both build systems stay compiled so new DeckOS code can't silently break one.
 - **Alternatives:** Keep upstream workflows and ignore failures (noisy, hides real failures).
 - **Revisit if:** we ever ship desktop builds.
+
+## 2026-11-30 — Emulator overhaul: checked launch intents, file types per emulator, ids in files
+- **Owner request:** properly support every emulator they listed (RetroArch 64-bit, DuckStation, ARMSX2/3, NetherSX2, PS3Native, Bachata-S4(+), Lumen, CapyPS5, KytyPS5(+), Vita3K(-Plus), EmuCoreV, Mupen64Plus AE Turnip, gopher64, M64Plus FZ Pro, WatermelonDS, melonDS, SeedlessDS, AzaharPlus, Azahar, AzaharMMJ, Citra, Dolphin, Cemu, Fractal, Cemu Plus, Eden, Peanuts Native, Lemon, ScarletNX, Hokkaido, BananaNative, Eglantine, eden-nx2-android, Eden-NS2-Android, PPSSPP, hakuX, Xendroid+, XenDroid, X360 Mobile, aX360e, Winlator Ludashi, Bannerlator, WinHub, BannerHub(-Lite/ReVanced), GameHub Lite, GameNative, DroidDeck, EmuHub), accept `.steam` files, and make the Emulators tab less clunky.
+- **How they were checked (2026-11-30):** each project's AndroidManifest and launch code read with `gh` (Forgejo API for git.eden-emu.dev / git.capyps5.org). Release-only projects had their APK downloaded and read with `aapt dump badging/xmltree`, then deleted. ES-DE's `es_systems.xml`/`es_find_rules.xml` were used as a cross-check, not a source. The results are in `catalog/deckos-systems.json`, as full entries, args-less relabels and a `remove` list.
+- **Fixes found on the way:**
+  - X360 Mobile's app id is `emu.x360mobile.com` (the generated entry had `emu.x360.mobile`).
+  - WatermelonDS listens for `me.magnum.melondualds.LAUNCH_ROM`, not melonDS's action.
+  - melonDS reads its game from the `uri` extra, and its LAUNCH_ROM filter has no data.
+  - Dolphin starts a game from its `AutoStartFile` extra, not from VIEW data.
+  - XenDroid needs its `xendroid.intent.action.xendroid` action.
+  - Two duplicate ARMSX3 "PKG" entries and Lime3DS (same app id as AzaharPlus) were dropped.
+- **`{file.id}`** (new placeholder, `ProcessLauncher.cpp`):
+  - It is the id in a small text file, following ES-DE's `%INJECT%` convention: a Steam app id (also taken from `steam://rungameid/N`, `/app/N` and `droiddeck://game/N`) or a title id.
+  - When the file is empty or binary, the id comes from its name: `[0100…]` / `(CUSA…)` in brackets, else the whole base name; a game folder gives its folder name.
+  - `{file.content}` is the first line.
+- **File types per emulator** (`extensions` in the catalog):
+  - When the system's emulator doesn't take a game's type, that game gets its own `launch:` line in the generated metadata file, using the best installed emulator that takes it.
+  - So one Windows/PC folder sends `.desktop` to Winlator and `.steam` to GameNative / GameHub / DroidDeck.
+  - A custom command still covers every game.
+- **Read access for URIs in extras:** Android grants `FLAG_GRANT_READ_URI_PERMISSION` only for data and ClipData. `ExtraUris.java` copies our FileProvider URIs found in string extras into the ClipData, so melonDS, NetherSX2, Dolphin, aX360e and Xendroid can open the game.
+- **Updates/Store:**
+  - `host` reads releases from a Forgejo/Gitea server (same JSON as GitHub).
+  - `prerelease` follows nightly-only projects.
+  - `id: <package>#<build>` lists another build that installs under the same app id; it is offered in the Store but never offers updates, because Android can't tell which build is installed.
+  - Emulators that aren't installed are looked up at most once a day, and the time is saved across restarts. ~50 GitHub projects would otherwise spend GitHub's 60 unauthenticated requests an hour in one check.
+- **Not possible, with the fallback used:**
+  - KytyPS5 / KytyPS5 Plus / PS3Native / Lumen export no game screen (their game activity isn't exported), so DeckOS opens the app.
+  - Bachata-S4+ 0.2.7 has no DirectLaunchActivity: `game_id` goes to its main screen.
+  - Winlator, Bannerlator and WinHub only read `shortcut_path` (a `.desktop` file, which carries `steamAppId` itself). They can't take a bare Steam id, so `.steam` goes to the apps that do.
+  - Builds sharing an app id can't be told apart: Vita3K/Vita3K-Plus, Eden/Eglantine/Eden-NS2, NetherSX2 patch/classic, and the GameHub family.
+  - The GameHub family's Store rows open their release pages: which asset carries which app id wasn't checked.
+- **Alternatives:** a per-game emulator picker (still wanted; later); reading PARAM.SFO for PS3/PS4 title ids; checking that an emulator's activity exists to tell same-id builds apart (PackageManager can't, the class names are the same).

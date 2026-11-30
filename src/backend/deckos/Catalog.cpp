@@ -69,6 +69,22 @@ CatalogEmulator read_emulator(const QJsonObject& e)
     emu.isDefault = e.value(QStringLiteral("isDefault")).toBool();
     emu.retroArch = e.value(QStringLiteral("retroArch")).toBool();
     emu.achievements = e.value(QStringLiteral("achievements")).toBool();
+    emu.recommended = e.value(QStringLiteral("recommended")).toBool();
+    emu.deprecated = e.value(QStringLiteral("deprecated")).toBool();
+    emu.note = e.value(QStringLiteral("note")).toString();
+    for (const QJsonValue& ext : e.value(QStringLiteral("extensions")).toArray()) {
+        const QString s = ext.toString().toLower();
+        if (!s.isEmpty() && !emu.extensions.contains(s))
+            emu.extensions << s;
+    }
+    // 32-bit RetroArch (the owner runs 64-bit only), and builds under borrowed package names - benchmark
+    // apps and games whose names unlock a phone's performance mode: only shown when installed
+    static const QStringList variant_packages {
+        QStringLiteral("com.retroarch.ra32"), QStringLiteral("com.antutu.ABenchMark"), QStringLiteral("com.antutu.benchmark.full"),
+        QStringLiteral("com.miHoYo.Yuanshen"), QStringLiteral("com.miHoYo.Yuanshen.nightly"), QStringLiteral("com.tencent.ig"),
+        QStringLiteral("com.ludashi.benchmark"), QStringLiteral("com.ludashi.aibench"),
+    };
+    emu.variant = e.value(QStringLiteral("variant")).toBool() || variant_packages.contains(emu.package);
     return emu;
 }
 
@@ -150,10 +166,33 @@ void Catalog::merge(const QString& json_path)
             if (!key.isEmpty() && !m_by_folder.contains(key))
                 m_by_folder.insert(key, index);
         }
+        // DECKOS: "remove": emulator ids the generated catalog has that are wrong or duplicated
+        for (const QJsonValue& gone : obj.value(QStringLiteral("remove")).toArray()) {
+            const QString gone_id = gone.toString();
+            sys.emulators.erase(std::remove_if(sys.emulators.begin(), sys.emulators.end(),
+                                               [&gone_id](const CatalogEmulator& e) { return e.id == gone_id; }),
+                                sys.emulators.end());
+        }
         for (const QJsonValue& emu_val : obj.value(QStringLiteral("emulators")).toArray()) {
-            const CatalogEmulator emu = read_emulator(emu_val.toObject());
+            const QJsonObject e = emu_val.toObject();
+            const CatalogEmulator emu = read_emulator(e);
             if (emu.id.isEmpty())
                 continue;
+            // DECKOS: no "args": a patch of a known emulator's labels (name, recommended, deprecated, note)
+            if (!e.contains(QStringLiteral("args"))) {
+                auto known = std::find_if(sys.emulators.begin(), sys.emulators.end(),
+                                          [&emu](const CatalogEmulator& x) { return x.id == emu.id; });
+                if (known == sys.emulators.end())
+                    continue;
+                if (e.contains(QStringLiteral("name"))) known->name = emu.name;
+                if (e.contains(QStringLiteral("recommended"))) known->recommended = emu.recommended;
+                if (e.contains(QStringLiteral("deprecated"))) known->deprecated = emu.deprecated;
+                if (e.contains(QStringLiteral("variant"))) known->variant = emu.variant;
+                if (e.contains(QStringLiteral("note"))) known->note = emu.note;
+                if (e.contains(QStringLiteral("achievements"))) known->achievements = emu.achievements;
+                if (e.contains(QStringLiteral("extensions"))) known->extensions = emu.extensions;
+                continue;
+            }
             if (emu.isDefault) {
                 for (CatalogEmulator& other : sys.emulators)
                     other.isDefault = false;

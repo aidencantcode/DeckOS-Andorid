@@ -10,7 +10,9 @@
 //   { type: "button",  label, desc, value(), activate(), accent } - A runs it; value() = text on the right
 //   { type: "info",    label, desc, value() }            - read-only text
 // optional on every row: enabled() -> bool (greyed out and ignored when false)
-// value()/enabled()/desc may read QML properties; the page updates when those change.
+// optional on buttons/info: icon (image source, or a letter tile from letter), tags: [{ text, color }]
+// (chips after the label), secondary() + secondaryLabel - what X does on that row (shown in the footer)
+// value()/enabled()/desc/icon/tags may be functions reading QML properties; the page updates when those change.
 import QtQuick 2.15
 
 Item {
@@ -37,6 +39,19 @@ Item {
         if (r.type === "toggle") { r.toggle(); playAccept() }
         else if (r.type === "choice") { r.next(); playNav() }
         else if (r.type === "button") { playAccept(); r.activate() }
+    }
+    // DECKOS: X on a row that has a second action (an emulator's Get / Update)
+    readonly property string secondaryLabel: {
+        var r = activeRow
+        if (activeZone !== 1 || !r || !r.secondary || !rowEnabled(r)) return ""
+        return typeof r.secondaryLabel === "function" ? r.secondaryLabel() : (r.secondaryLabel || "")
+    }
+    function handleSecondary() {
+        var r = activeRow
+        if (!r || !r.secondary || !rowEnabled(r) || secondaryLabel === "") return false
+        playAccept()
+        r.secondary()
+        return true
     }
     function handleLeft() {
         var r = activeRow
@@ -140,6 +155,10 @@ Item {
                     readonly property bool on: row.enabled ? row.enabled() : true
                     readonly property string descText: typeof row.desc === "function" ? row.desc() : (row.desc || "")
                     readonly property var val: row.value ? row.value() : undefined
+                    readonly property string iconSrc: typeof row.icon === "function" ? row.icon() : (row.icon || "")
+                    readonly property string letter: row.letter || ""
+                    readonly property bool hasIcon: !isSection && (iconSrc !== "" || letter !== "")
+                    readonly property var tags: typeof row.tags === "function" ? (row.tags() || []) : (row.tags || [])
 
                     width: column.width
                     height: isSection ? 80 : (descText !== "" ? 130 : 90)
@@ -160,22 +179,81 @@ Item {
                         anchors.bottomMargin: 14
                     }
 
-                    Column {
-                        visible: !rowItem.isSection
+                    // DECKOS: the app's icon, or a letter tile
+                    Rectangle {
+                        id: iconTile
+                        visible: rowItem.hasIcon
+                        width: 72; height: 72; radius: 12
                         anchors.left: parent.left
                         anchors.leftMargin: 50
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: iconImage.status === Image.Ready ? "transparent" : "#3D4450"
+                        Text {
+                            visible: iconImage.status !== Image.Ready
+                            anchors.centerIn: parent
+                            text: rowItem.letter !== "" ? rowItem.letter : String(row.label || "?").charAt(0).toUpperCase()
+                            color: "white"
+                            font.pixelSize: 34
+                            font.family: bold.name
+                        }
+                        Image {
+                            id: iconImage
+                            anchors.fill: parent
+                            source: rowItem.iconSrc
+                            sourceSize: Qt.size(96, 96)
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectFit
+                        }
+                    }
+
+                    Column {
+                        visible: !rowItem.isSection
+                        anchors.left: rowItem.hasIcon ? iconTile.right : parent.left
+                        anchors.leftMargin: rowItem.hasIcon ? 26 : 50
                         anchors.right: rightSide.left
                         anchors.rightMargin: 30
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 22
 
-                        Text {
+                        Item {
                             width: parent.width
-                            text: row.label
-                            color: row.accent ? "#1a9fff" : "white"
-                            font.pixelSize: 30
-                            font.family: bold.name
-                            elide: Text.ElideMiddle
+                            height: labelText.height
+                            Text {
+                                id: labelText
+                                width: Math.min(implicitWidth, parent.width - (tagRow.width > 0 ? tagRow.width + 16 : 0))
+                                text: row.label
+                                color: row.accent ? "#1a9fff" : "white"
+                                font.pixelSize: 30
+                                font.family: bold.name
+                                elide: Text.ElideRight
+                            }
+                            // DECKOS: chips after the name (Recommended, RetroAchievements, Deprecated...)
+                            Row {
+                                id: tagRow
+                                anchors.left: labelText.right
+                                anchors.leftMargin: 16
+                                anchors.verticalCenter: labelText.verticalCenter
+                                spacing: 10
+                                Repeater {
+                                    model: rowItem.tags.length
+                                    delegate: Rectangle {
+                                        readonly property var tag: rowItem.tags[index] || ({})
+                                        height: 34
+                                        width: tagText.implicitWidth + 22
+                                        radius: 4
+                                        color: tag.color || "#3D4450"
+                                        Text {
+                                            id: tagText
+                                            anchors.centerIn: parent
+                                            text: tag.text || ""
+                                            color: "white"
+                                            font.pixelSize: 19
+                                            font.family: bold.name
+                                            font.capitalization: Font.AllUppercase
+                                        }
+                                    }
+                                }
+                            }
                         }
                         Text {
                             visible: rowItem.descText !== ""

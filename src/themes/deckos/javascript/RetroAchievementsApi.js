@@ -14,9 +14,12 @@ function getUserSummary(user, key, callback) {
     
     xhr.onreadystatechange = function() {
         if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
-            var response = JSON.parse(xhr.responseText);
+            // DECKOS: RetroAchievements answers "null" (or nothing) for an unknown user or a bad key
+            var response = null;
+            try { response = JSON.parse(xhr.responseText); } catch (e) { response = null; }
+            if (!response || typeof response !== "object") return;
             callback({
-                userName: response.User || user, 
+                userName: response.User || user,
                 userPic: response.UserPic ? "https://media.retroachievements.org" + response.UserPic : "",
                 userLevel: response.TotalPoints ? response.TotalPoints : "0"
             });

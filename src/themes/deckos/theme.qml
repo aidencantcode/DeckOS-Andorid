@@ -256,7 +256,8 @@ function loadGameAchievements(gameTitle, callback) {
 function updateProfileData() {
     if (savedUsername !== "" && savedApiKey !== "") {
         RAApi.getUserSummary(savedUsername, savedApiKey, function(data) {
-            if (data) {
+            // DECKOS: the answer can come after this theme instance is gone (root is null then)
+            if (data && root) {
                 root.globalUserName = data.userName; // DECKOS: root. - unqualified writes in an XHR callback fail
                 root.globalUserPic = data.userPic;
                 root.globalUserLevel = data.userLevel;
@@ -1031,7 +1032,7 @@ function openShelfItem(shelf, item, index, page) {
     } else if (kind === "system") {
         openPage(1)
     } else if (kind === "update") {
-        if (d && d.updates) d.updates.updateEmulator(item.package)
+        if (d && d.updates) d.updates.updateEmulator(item.id || item.package)
     } else if (item.link) {
         Qt.openUrlExternally(item.link)
     }
@@ -1050,7 +1051,7 @@ function shelfSecondary(shelf, item, index) {
         d.feeds.removeDiscordId(item.id)
         notify({ id: "discord", icon: "-", title: "Removed from Discord friends", text: item.name || item.id, timeout: 3000 })
     } else if (shelf.kind === "update" && d && d.updates) {
-        d.updates.openPage(item.package)
+        d.updates.openPage(item.id || item.package)
     }
 }
 

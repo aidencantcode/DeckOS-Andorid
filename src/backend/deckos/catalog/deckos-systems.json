@@ -1,30 +1,60 @@
 {
-  "_about": "DeckOS's own catalog additions, written by hand and merged on top of the generated systems.json (Catalog::merge, see README.md). A new id adds a system; a known id extends it: folders, extensions and gameFolders are added, emulators with the same id replace the generated ones, others are added. Names of known systems are left alone (a system's name is its collection's name). gameFolders: a folder holding one of these paths is one game, listed by its folder. PS4 and PS5 have no emulators yet: they come with the emulator repos the owner is sending (2026-11-27); until then a command can be set in Settings > Emulators. Markers and folder names to verify against each emulator's source.",
+  "_about": "DeckOS's own catalog additions, written by hand and merged on top of the generated systems.json (Catalog::merge, see README.md). A new id adds a system; a known id extends it: folders, extensions and gameFolders are added, emulators with the same id replace the generated ones, others are added. An emulator entry without \"args\" only relabels a known one (name, recommended, deprecated, variant, note, achievements, extensions); \"remove\" drops generated entries that are wrong or duplicated. Names of known systems are left alone (a system's name is its collection's name). gameFolders: a folder holding one of these paths is one game, listed by its folder. extensions on an emulator: the file types it takes; a game of another type gets the system's best emulator for it. {file.id}: the id in a small text file (.steam / .psvita / .ps4 / .ps3, ES-DE's convention) or in the file name. Packages, activities and extras checked 2026-11-30 against each project's source, manifest or release APK (scratchpad research, see DECISIONS.md).",
   "systems": [
     {
-      "id": "xbox",
-      "folders": ["Microsoft Xbox", "Original Xbox", "Xbox Classic", "ogxbox"],
-      "gameFolders": ["default.xbe"]
+      "id": "ps1",
+      "emulators": [
+        { "id": "ps1.com.github.stenzek.duckstation", "name": "DuckStation", "recommended": true, "achievements": true }
+      ]
     },
     {
-      "id": "xbox360",
-      "folders": ["x360"],
-      "gameFolders": ["default.xex"]
+      "id": "ps2",
+      "emulators": [
+        { "id": "ps2.com.armsx2", "name": "ARMSX2", "recommended": true },
+        { "id": "ps2.come.nanodata.armsx2", "name": "ARMSX2 (older builds)", "deprecated": true, "note": "Older ARMSX2 builds; the current one installs as a new app" },
+        { "id": "ps2.com.nanodata.armsx2.debug", "name": "ARMSX2 Nightly (older builds)", "deprecated": true },
+        { "id": "ps2.xyz.aethersx2.android", "name": "NetherSX2", "deprecated": true, "note": "No longer developed: ARMSX2 is. NetherSX2-patch and NetherSX2-classic both install as this app" },
+        { "id": "ps2.xyz.aethersx2.custom", "deprecated": true },
+        { "id": "ps2.xyz.aethersx2.tturnip", "deprecated": true },
+        { "id": "ps2.xyz.aethersx2.cturnip", "deprecated": true }
+      ]
     },
     {
       "id": "ps3",
-      "gameFolders": ["PS3_GAME/USRDIR/EBOOT.BIN", "USRDIR/EBOOT.BIN"]
+      "gameFolders": ["PS3_GAME/USRDIR/EBOOT.BIN", "USRDIR/EBOOT.BIN"],
+      "remove": ["ps3.com.armsx3.pkg", "ps3.com.armsx3.play.pkg"],
+      "emulators": [
+        { "id": "ps3.com.armsx3", "name": "ARMSX3", "recommended": true, "extensions": ["iso", "pkg", "chd"], "note": "Game folders and ISOs" },
+        { "id": "ps3.com.armsx3.play", "name": "ARMSX3 (Play Store)", "extensions": ["iso", "pkg", "chd"] },
+        { "id": "ps3.com.armsx3.serial", "name": "ARMSX3 (title id file)", "package": "com.armsx3",
+          "args": "-n com.armsx3/com.armsx2.Main -a android.intent.action.VIEW -e title_id \"{file.id}\"",
+          "extensions": ["ps3"],
+          "note": "A .ps3 file holding the title id (BLUS12345) of a game installed in ARMSX3" },
+        { "id": "ps3.com.ps3native.standard", "name": "PS3Native", "package": "com.ps3native.standard",
+          "args": "-n com.ps3native.standard/net.rpcs3.MainActivity",
+          "note": "Opens PS3Native: it can't be handed a game from outside yet, so pick it there" }
+      ]
     },
     {
       "id": "ps4",
       "name": "Sony PlayStation 4",
       "shortName": "PS4",
       "folders": ["ps4", "PlayStation 4", "Sony PlayStation 4"],
-      "extensions": [],
+      "extensions": ["ps4"],
       "gameFolders": ["eboot.bin", "sce_sys/param.sfo"],
       "multidisc": false,
       "raConsoleId": 0,
-      "emulators": []
+      "emulators": [
+        { "id": "ps4.bachatas4", "name": "Bachata-S4", "package": "com.bachatas4.android.github", "recommended": true,
+          "args": "-n com.bachatas4.android.github/com.bachatas4.android.DirectLaunchActivity -e game_id \"{file.id}\"",
+          "note": "Starts a game installed in Bachata-S4: a .ps4 file holding its title id (CUSA12345), or a folder named after it" },
+        { "id": "ps4.bachatas4.plus", "name": "Bachata-S4+", "package": "com.bachatas4.plusapp",
+          "args": "-n com.bachatas4.plusapp/com.bachatas4.android.MainActivity -e game_id \"{file.id}\"",
+          "note": "Its 0.2.7 has no direct-launch screen: it may open on its game list" },
+        { "id": "ps4.lumen", "name": "Lumen", "package": "it.gssoft.lumenemu", "deprecated": true,
+          "args": "-n it.gssoft.lumenemu/it.gssoft.lumenemu.spike.MainActivity",
+          "note": "No longer developed. Opens the app: pick the game there" }
+      ]
     },
     {
       "id": "ps5",
@@ -35,7 +65,223 @@
       "gameFolders": ["eboot.bin", "sce_sys/param.json"],
       "multidisc": false,
       "raConsoleId": 0,
-      "emulators": []
+      "emulators": [
+        { "id": "ps5.capyps5", "name": "CapyPS5", "package": "org.capyps5.emulator", "recommended": true,
+          "args": "-n org.capyps5.emulator/.MainActivity --es launch_elf \"{file.path}/eboot.bin\" --es launch_dir \"{file.path}\" --activity-clear-task --activity-clear-top",
+          "note": "Game folders (the one holding eboot.bin)" },
+        { "id": "ps5.kytyps5", "name": "KytyPS5", "package": "com.kytyps5.android",
+          "args": "-n com.kytyps5.android/.MainActivity",
+          "note": "Opens KytyPS5: its game screen can't be started from outside yet, so pick the game there" },
+        { "id": "ps5.kytyps5.plus", "name": "KytyPS5 Plus", "package": "com.kytyps5.plus",
+          "args": "-n com.kytyps5.plus/com.kytyps5.android.MainActivity",
+          "note": "Opens KytyPS5 Plus: pick the game there" }
+      ]
+    },
+    {
+      "id": "psp",
+      "emulators": [
+        { "id": "psp.org.ppsspp.ppsspp", "name": "PPSSPP", "recommended": true, "achievements": true },
+        { "id": "psp.org.ppsspp.ppssppgold", "name": "PPSSPP Gold", "achievements": true },
+        { "id": "psp.org.ppsspp.ppsspplegacy", "name": "PPSSPP Legacy" },
+        { "id": "psp.org.ppsspp.ppssppduo", "name": "PPSSPP Duo" }
+      ]
+    },
+    {
+      "id": "vita",
+      "extensions": ["psvita"],
+      "emulators": [
+        { "id": "vita.vita3k", "name": "Vita3K", "package": "org.vita3k.emulator", "recommended": true,
+          "args": "-n org.vita3k.emulator/org.vita3k.emulator.Emulator -a android.intent.action.MAIN --esa AppStartParameters \"-r,{file.id}\"",
+          "note": "A .psvita file holding the title id (PCSE00000) of a game installed in Vita3K. Vita3K-Plus installs as this app too" },
+        { "id": "vita.emucorev", "name": "EmuCoreV", "package": "com.sbro.emucorev",
+          "args": "-n com.sbro.emucorev/com.sbro.emucorev.core.vita.Emulator -a com.sbro.emucorev.action.LAUNCH --esa AppStartParameters \"-r,{file.id}\"",
+          "note": "A .psvita file holding the title id of a game installed in EmuCoreV" }
+      ]
+    },
+    {
+      "id": "n64",
+      "emulators": [
+        { "id": "n64.turnip", "name": "Mupen64Plus AE Turnip", "package": "org.mupen64plusae.turnip.pwnedbygary", "recommended": true,
+          "args": "-n org.mupen64plusae.turnip.pwnedbygary/paulscode.android.mupen64plusae.SplashActivity -a android.intent.action.VIEW -d \"{file.uri}\"" },
+        { "id": "n64.gopher64", "name": "gopher64", "package": "io.github.gopher64.gopher64",
+          "args": "-n io.github.gopher64.gopher64/.SlintActivity -a android.intent.action.VIEW -d \"{file.uri}\"" },
+        { "id": "n64.org.mupen64plusae.v3.fzurita.pro", "name": "M64Plus FZ Pro" },
+        { "id": "n64.org.mupen64plusae.v3.fzurita", "name": "M64Plus FZ" },
+        { "id": "n64.org.mupen64plusae.v3.alpha", "name": "Mupen64Plus AE" }
+      ]
+    },
+    {
+      "id": "ds",
+      "emulators": [
+        { "id": "ds.standalone.melonds.dual", "name": "WatermelonDS", "package": "me.magnum.melondualds", "recommended": true, "achievements": true,
+          "args": "-n me.magnum.melondualds/me.magnum.melonds.ui.emulator.EmulatorActivity -a me.magnum.melondualds.LAUNCH_ROM --es uri \"{file.uri}\"" },
+        { "id": "ds.standalone.melonds", "name": "melonDS", "package": "me.magnum.melonds", "achievements": true,
+          "args": "-n me.magnum.melonds/.ui.emulator.EmulatorActivity -a me.magnum.melonds.LAUNCH_ROM --es uri \"{file.uri}\"" },
+        { "id": "ds.standalone.melonds.nightly", "name": "melonDS Nightly", "package": "me.magnum.melonds.nightly", "achievements": true,
+          "args": "-n me.magnum.melonds.nightly/me.magnum.melonds.ui.emulator.EmulatorActivity -a me.magnum.melonds.nightly.LAUNCH_ROM --es uri \"{file.uri}\"" },
+        { "id": "ds.standalone.melonds.dev", "name": "melonDS Dev", "package": "me.magnum.melonds.dev", "achievements": true,
+          "args": "-n me.magnum.melonds.dev/me.magnum.melonds.ui.emulator.EmulatorActivity -a me.magnum.melonds.dev.LAUNCH_ROM --es uri \"{file.uri}\"" },
+        { "id": "ds.standalone.Seedless", "name": "SeedlessDS" }
+      ]
+    },
+    {
+      "id": "3ds",
+      "remove": ["3ds.lime3ds"],
+      "emulators": [
+        { "id": "3ds.azahar.googleplay", "name": "AzaharPlus", "recommended": true,
+          "note": "The build that sits beside Azahar (its other build replaces Azahar under Azahar's name)" },
+        { "id": "3ds.azahar", "name": "Azahar" },
+        { "id": "3ds.azahar.plus", "name": "AzaharPlus (older builds)", "deprecated": true },
+        { "id": "3ds.azaharmmj", "name": "AzaharMMJ", "package": "io.github.azaharplus.rgds.turbo",
+          "args": "-n io.github.azaharplus.rgds.turbo/org.citra.citra_emu.activities.EmulationActivity -a android.intent.action.VIEW -d \"{file.uri}\" --activity-clear-task --activity-clear-top" },
+        { "id": "3ds.citra_nightly", "name": "Citra" },
+        { "id": "3ds.citra_canary_sa", "name": "Citra Canary" },
+        { "id": "3ds.citraemu", "name": "Citra MMJ" }
+      ]
+    },
+    {
+      "id": "gc",
+      "emulators": [
+        { "id": "gc.org.dolphinemu.dolphinemu", "name": "Dolphin", "package": "org.dolphinemu.dolphinemu", "recommended": true,
+          "args": "-n org.dolphinemu.dolphinemu/.ui.main.MainActivity -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" },
+        { "id": "gc.org.dolphinemu.handheld", "name": "Dolphin Handheld", "package": "org.dolphinemu.handheld",
+          "args": "-n org.dolphinemu.handheld/org.dolphinemu.dolphinemu.ui.main.MainActivity -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" },
+        { "id": "gc.org.dolphinemu.mmjr", "name": "Dolphin MMJR2", "package": "org.dolphinemu.mmjr",
+          "args": "-n org.dolphinemu.mmjr/org.dolphinemu.dolphinemu.ui.main.MainActivity -a android.intent.action.VIEW -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" },
+        { "id": "gc.org.mm.jr", "name": "Dolphin MMJR", "package": "org.mm.jr",
+          "args": "-n org.mm.jr/org.dolphinemu.dolphinemu.ui.main.MainActivity -a android.intent.action.VIEW -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" }
+      ]
+    },
+    {
+      "id": "wii",
+      "emulators": [
+        { "id": "wii.org.dolphinemu.dolphinemu", "name": "Dolphin", "package": "org.dolphinemu.dolphinemu", "recommended": true,
+          "args": "-n org.dolphinemu.dolphinemu/.ui.main.MainActivity -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" },
+        { "id": "wii.org.dolphinemu.handheld", "name": "Dolphin Handheld", "package": "org.dolphinemu.handheld",
+          "args": "-n org.dolphinemu.handheld/org.dolphinemu.dolphinemu.ui.main.MainActivity -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" },
+        { "id": "wii.org.dolphinemu.mmjr", "name": "Dolphin MMJR2", "package": "org.dolphinemu.mmjr",
+          "args": "-n org.dolphinemu.mmjr/org.dolphinemu.dolphinemu.ui.main.MainActivity -a android.intent.action.VIEW -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" },
+        { "id": "wii.org.mm.jr", "name": "Dolphin MMJR", "package": "org.mm.jr",
+          "args": "-n org.mm.jr/org.dolphinemu.dolphinemu.ui.main.MainActivity -a android.intent.action.VIEW -e AutoStartFile \"{file.uri}\" --activity-clear-task --activity-clear-top --activity-no-history" }
+      ]
+    },
+    {
+      "id": "wiiu",
+      "emulators": [
+        { "id": "wiiu.info.cemu.cemu", "name": "Cemu", "recommended": true },
+        { "id": "wiiu.fractal", "name": "Fractal", "package": "dev.dfd.fractal",
+          "args": "-n dev.dfd.fractal/.emulation.EmulationActivity -a android.intent.action.VIEW -d \"{file.uri}\" --activity-clear-task --activity-clear-top" },
+        { "id": "wiiu.cemuplus", "name": "Cemu Plus", "package": "info.cemu.cemuplus",
+          "args": "-n info.cemu.cemuplus/info.cemu.cemu.emulation.EmulationActivity -a android.intent.action.VIEW -d \"{file.uri}\" --activity-clear-task --activity-clear-top" }
+      ]
+    },
+    {
+      "id": "switch",
+      "extensions": ["nup"],
+      "emulators": [
+        { "id": "switch.dev.eden.eden_emulator", "name": "Eden", "recommended": true, "extensions": ["nsp", "xci", "nca", "nro", "nso"] },
+        { "id": "switch.dev.eden.eden_emulator.nightly", "name": "Eden Nightly", "extensions": ["nsp", "xci", "nca", "nro", "nso"] },
+        { "id": "switch.dev.lemon.lemon_emulator", "name": "Lemon", "extensions": ["nsp", "xci", "nca", "nro", "nso"] },
+        { "id": "switch.peanuts", "name": "Peanuts Native", "package": "dev.nxnative.android.peanuts",
+          "args": "-n dev.nxnative.android.peanuts/dev.nxnative.android.peanuts.Launch -e game \"{file.path}\"",
+          "extensions": ["nup"], "note": "Native ports: a .nup package or the game's folder" },
+        { "id": "switch.scarletnx", "name": "ScarletNX", "package": "org.scarletnx",
+          "args": "-n org.scarletnx/.PlayActivity -a org.scarletnx.action.PLAY --es title_id \"{file.id}\"",
+          "extensions": ["nsp", "xci", "nro"],
+          "note": "Plays a game ScarletNX has already recompiled; the title id comes from the file name (Game [0100…].nsp)" }
+      ]
+    },
+    {
+      "id": "switch2",
+      "name": "Nintendo Switch 2",
+      "shortName": "Switch 2",
+      "folders": ["switch2", "Nintendo Switch 2", "Switch 2", "ns2", "nx2", "sw2"],
+      "extensions": ["nsp", "xci", "nca", "nro", "nso", "nup", "xcz", "nsz"],
+      "multidisc": false,
+      "raConsoleId": 0,
+      "emulators": [
+        { "id": "switch2.hokkaido", "name": "Hokkaido", "package": "dev.lichii.android", "recommended": true,
+          "args": "-n dev.lichii.android/org.yuzu.yuzu_emu.activities.EmulationActivity -a android.nfc.action.TECH_DISCOVERED -d \"{file.uri}\"",
+          "extensions": ["nsp", "xci", "nca", "nro", "nso", "xcz", "nsz"] },
+        { "id": "switch2.bananative", "name": "BananaNative", "package": "dev.bananative.android",
+          "args": "-n dev.bananative.android/dev.bananative.android.Launch -e game \"{file.path}\"",
+          "note": "Native port: a .nup package or the game's folder" },
+        { "id": "switch2.eglantine", "name": "Eglantine", "package": "dev.eden.eden_emulator",
+          "args": "-n dev.eden.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity -a android.nfc.action.TECH_DISCOVERED -d \"{file.uri}\"",
+          "extensions": ["nsp", "xci", "nca", "nro", "nso", "xcz", "nsz"],
+          "note": "Installs as Eden (same app id). eden-nx2-android and Eden-NS2-Android are older builds of the same" }
+      ]
+    },
+    {
+      "id": "xbox",
+      "folders": ["Microsoft Xbox", "Original Xbox", "Xbox Classic", "ogxbox"],
+      "gameFolders": ["default.xbe"],
+      "emulators": [
+        { "id": "xbox.com.rfandango.haku_x", "name": "hakuX", "package": "com.rfandango.haku_x", "recommended": true,
+          "args": "-n com.rfandango.haku_x/.LauncherActivity -a android.intent.action.VIEW -d \"{file.uri}\" --es rom_path \"{file.path}\"" },
+        { "id": "xbox.com.izzy2lost.x1box", "name": "X1 BOX" },
+        { "id": "xbox.ali.xanite.green", "name": "Xenra" }
+      ]
+    },
+    {
+      "id": "xbox360",
+      "folders": ["x360"],
+      "gameFolders": ["default.xex"],
+      "remove": ["xbox360.emu.x360.mobile"],
+      "emulators": [
+        { "id": "xbox360.xendroid.compose.fork", "name": "Xendroid+", "recommended": true },
+        { "id": "xbox360.xendroid.composee", "name": "XenDroid", "package": "xendroid.compose",
+          "args": "-n xendroid.compose/.EmulatorHostActivity -a xendroid.intent.action.xendroid --es game_uri \"{file.uri}\"" },
+        { "id": "xbox360.x360mobile", "name": "X360 Mobile", "package": "emu.x360mobile.com",
+          "args": "-n emu.x360mobile.com/jp.xenia.emulator.GameLaunchActivity -a android.intent.action.VIEW -d \"{file.uri}\"" },
+        { "id": "xbox360.aenu.ax360e", "name": "aX360e", "deprecated": true, "note": "No longer developed" },
+        { "id": "xbox360.aenu.ax360e.free", "name": "aX360e (Free)", "deprecated": true }
+      ]
+    },
+    {
+      "id": "windows",
+      "folders": ["steam", "pc", "Windows (PC)", "winlator", "gamehub", "gamenative"],
+      "emulators": [
+        { "id": "windows.winlator.ludashi", "name": "Winlator Ludashi", "recommended": true, "extensions": ["desktop"],
+          "note": "A .desktop shortcut exported from Winlator (it carries the game's Steam id too)" },
+        { "id": "windows.winlator.ludashi.lb", "name": "Winlator Ludashi (Ludashi build)", "package": "com.ludashi.benchmark",
+          "args": "-n com.ludashi.benchmark/com.winlator.cmod.XServerDisplayActivity -e shortcut_path \"{file.path}\" --activity-clear-task --activity-clear-top --activity-no-history",
+          "extensions": ["desktop"] },
+        { "id": "windows.winlator.cmod", "name": "Winlator CMod", "extensions": ["desktop"] },
+        { "id": "windows.winlator.cmodproot", "name": "Winlator CMod PRoot", "extensions": ["desktop"] },
+        { "id": "windows.winlator.cmod.old", "name": "Winlator", "extensions": ["desktop"] },
+        { "id": "windows.bannerlator", "name": "Bannerlator", "package": "com.winlator.banner",
+          "args": "-n com.winlator.banner/com.winlator.star.XServerDisplayActivity -e shortcut_path \"{file.path}\" --activity-clear-task --activity-clear-top",
+          "extensions": ["desktop"], "note": "A .desktop shortcut exported from Bannerlator (Shortcuts › Export)" },
+        { "id": "windows.bannerlator.exe", "name": "Bannerlator (run .exe)", "package": "com.winlator.banner",
+          "args": "-n com.winlator.banner/com.winlator.star.OpenExeActivity -a android.intent.action.VIEW -d \"{file.uri}\"",
+          "extensions": ["exe"] },
+        { "id": "windows.winhub", "name": "WinHub", "package": "com.winhub.hernandez",
+          "args": "-n com.winhub.hernandez/com.winhub.hernandez.XServerDisplayActivity -e shortcut_path \"{file.path}\" --activity-clear-task --activity-clear-top",
+          "extensions": ["desktop"] },
+        { "id": "windows.micewine.emu", "name": "MiceWine", "extensions": ["exe"] },
+        { "id": "windows.gamenative", "name": "GameNative", "package": "app.gamenative", "recommended": true,
+          "args": "-n app.gamenative/.MainActivity -a app.gamenative.LAUNCH_GAME --ei app_id {file.id} --es game_source STEAM",
+          "extensions": ["steam"], "note": "A .steam file holding the game's Steam app id (620), or named after it" },
+        { "id": "windows.gamenative.epic", "name": "GameNative (Epic)", "package": "app.gamenative",
+          "args": "-n app.gamenative/.MainActivity -a app.gamenative.LAUNCH_GAME --ei app_id {file.id} --es game_source EPIC",
+          "extensions": ["epic"] },
+        { "id": "windows.gamenative.gog", "name": "GameNative (GOG)", "package": "app.gamenative",
+          "args": "-n app.gamenative/.MainActivity -a app.gamenative.LAUNCH_GAME --ei app_id {file.id} --es game_source GOG",
+          "extensions": ["gog"] },
+        { "id": "windows.gamehub", "name": "GameHub Lite / BannerHub", "package": "gamehub.lite",
+          "args": "-n gamehub.lite/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity -a gamehub.lite.LAUNCH_GAME --ez autoStartGame true --es steamAppId \"{file.id}\"",
+          "extensions": ["steam"], "note": "A .steam file holding the Steam app id. BannerHub, Bannerhub-Lite and GameHub Lite share this app id" },
+        { "id": "windows.gamehub.local", "name": "GameHub Lite (local game)", "package": "gamehub.lite",
+          "args": "-n gamehub.lite/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity -a gamehub.lite.LAUNCH_GAME --ez autoStartGame true --es localGameId \"{file.id}\"",
+          "extensions": ["localgameid"] },
+        { "id": "windows.gamehub.ludashi", "name": "GameHub / BannerHub (Ludashi build)", "package": "com.ludashi.aibench",
+          "args": "-n com.ludashi.aibench/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity -a com.ludashi.aibench.LAUNCH_GAME --ez autoStartGame true --es steamAppId \"{file.id}\"",
+          "extensions": ["steam"] },
+        { "id": "windows.com.droiddeck.launcher", "name": "DroidDeck", "package": "com.droiddeck.launcher",
+          "args": "-n com.droiddeck.launcher/.FrontEndActivity -a com.droiddeck.launcher.LAUNCH_GAME --es app_id \"{file.id}\"",
+          "extensions": ["steam", "droiddeck"], "note": "Steam games in DroidDeck's SteamOS: a .steam file holding the app id" }
+      ]
     }
   ]
 }

@@ -30,6 +30,7 @@
 #endif
 
 #include <QDir>
+#include <QFile>
 #include <QUrl>
 #include <QRegularExpression>
 
@@ -53,8 +54,55 @@ void replace_env_vars(QString& param)
     }
 }
 
+// DECKOS: what a small game file holds - a .steam file's app id, a .psvita / .ps4 / .ps3 file's title id
+// (the convention ES-DE and Daijisho use, so the same files work here). {file.content} is its first
+// line; {file.id} the id in it: the number after "rungameid/" / "app/" in a Steam link, else the first word;
+// an empty (or big, binary) file's id is in its name: "Game [0100ABCD12340000].nsp", "PCSE00000.psvita".
+QString file_first_line(const QFileInfo& finfo)
+{
+    if (!finfo.isFile() || finfo.size() > 64 * 1024)
+        return QString();
+    QFile file(finfo.absoluteFilePath());
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (!line.isEmpty())
+            return line;
+    }
+    return QString();
+}
+
+QString file_id(const QString& content, const QFileInfo& finfo)
+{
+    // steam://rungameid/620, store.steampowered.com/app/620, appid=620, droiddeck://game/620
+    static const QRegularExpression steam_link(QStringLiteral("(?:rungameid|app|appid|game)[/=:](\\d+)"),
+                                               QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression first_word(QStringLiteral("[A-Za-z0-9_.-]+"));
+    static const QRegularExpression bracketed(QStringLiteral("[\\[(]([A-Za-z0-9_-]{4,})[\\])]"));
+    const QRegularExpressionMatch link = steam_link.match(content);
+    if (link.hasMatch())
+        return link.captured(1);
+    // a text file: its first word (binary junk has no clean first line)
+    if (!content.isEmpty() && content.size() < 512) {
+        const QRegularExpressionMatch first = first_word.match(content);
+        if (first.hasMatch() && first.capturedStart() == 0)
+            return first.captured(0);
+    }
+    const QString base = finfo.isDir() ? finfo.fileName() : finfo.completeBaseName();
+    const QRegularExpressionMatch tagged = bracketed.match(base);
+    if (tagged.hasMatch())
+        return tagged.captured(1);
+    return base;
+}
+
 void replace_variables(QString& param, const QFileInfo& finfo)
 {
+    if (param.contains(QLatin1String("{file.content}")) || param.contains(QLatin1String("{file.id}"))) {
+        const QString content = file_first_line(finfo);
+        param.replace(QLatin1String("{file.content}"), content)
+             .replace(QLatin1String("{file.id}"), file_id(content, finfo));
+    }
     const QString abs_path = finfo.absoluteFilePath();
 
 #ifdef Q_OS_ANDROID

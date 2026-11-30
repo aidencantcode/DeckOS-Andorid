@@ -391,6 +391,12 @@ FocusScope {
         }
         event.accepted = true
     }
+    // DECKOS: X - the selected row's second action (Settings › Emulators: get or update that emulator)
+    else if (api.keys.isDetails(event) && !event.isAutoRepeat
+             && activeZone === 1 && page && typeof page.handleSecondary === "function") {
+        page.handleSecondary()
+        event.accepted = true
+    }
     else if (api.keys.isMenu(event)) {
         leftBar.toggle()
         event.accepted = true
@@ -775,6 +781,16 @@ FocusScope {
             anchors.right: parent.right; anchors.rightMargin: 35
             anchors.verticalCenter: parent.verticalCenter
             spacing: 38
+            // DECKOS: what X does on the selected row, when it does something (DeckSettingsPage.secondaryLabel)
+            Row {
+                readonly property string label: contentLoader.item && contentLoader.item.hasOwnProperty("secondaryLabel")
+                                                ? contentLoader.item.secondaryLabel : ""
+                visible: label !== "" && root.activeZone === 1
+                spacing: 18; anchors.verticalCenter: parent.verticalCenter
+                Text { text: theme.nintendoLayout ? (theme.universalIcons ? "У" : "Y") : (theme.universalIcons ? "Х" : "X")
+                       font.family: icons.name; font.pixelSize: 53; color: "white"; y: parent.height * -0.025 }
+                Text { text: parent.label.toUpperCase(); font.family: bold.name; font.pixelSize: 25; color: "white"; y: parent.height * 0.23 }
+            }
             Row {
                 spacing: 18; anchors.verticalCenter: parent.verticalCenter
                 Text { text: theme.nintendoLayout ? (theme.universalIcons ? "В":"B") : (theme.universalIcons ? "А":"A")

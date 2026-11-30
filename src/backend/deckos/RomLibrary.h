@@ -161,7 +161,8 @@ private:
     void load();
     void save() const;
     void refreshInstalled();
-    QString chosenEmulator(const CatalogSystem&) const;
+    /// the system's emulator; with a file type, the best one that takes it (CatalogEmulator::extensions)
+    QString chosenEmulator(const CatalogSystem&, const QString& extension = QString()) const;
     QString commandFor(const CatalogSystem&) const;
     bool writeSystemFile(const CatalogSystem&, const ScannedSystem&) const;
     void onScanDone();

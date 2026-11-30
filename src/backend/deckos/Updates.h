@@ -113,6 +113,14 @@ signals:
 private:
     struct Entry {
         QString package, name, github, asset, versionFrom, urlTemplate, page;
+        // DECKOS: id: the package, or "<package>#<build>" for another build installed under the same name
+        // (Vita3K-Plus over Vita3K): only the main one is checked against what's installed. host: a
+        // Forgejo / Gitea server (git.eden-emu.dev) for `github`'s owner/repo. prerelease: the project only
+        // makes pre-releases (nightlies). note: a line for the Store; systems: the consoles it plays
+        QString id, host, note;
+        QStringList systems;
+        bool prerelease = false;
+        bool deprecated = false;
         // installed
         bool installed = false;
         QString installedVersion, installer;
@@ -151,6 +159,7 @@ private:
     QVariantMap toMap(const Entry& e) const;
 
     QNetworkReply* githubGet(const QString& path);
+    QNetworkReply* apiGet(const QString& url);
     void fetchApp(bool force);
     void fetchEntry(Entry& e, bool force);
     void applyRelease(const QString& id, const QJsonArray& releases);

@@ -28,6 +28,10 @@ FocusScope {
             if (tab === 2 && !(e.update || e.state === "ready" || e.state === "downloading")) continue
             out.push({ isApp: false, data: e })
         }
+        // more than DeckOS knows: EmuHub's catalogue of official downloads, by console
+        if (tab === 0)
+            out.push({ isApp: false, isLink: true, data: { name: "EmuHub", link: "https://getemuhub.app/",
+                                                           note: "More Android emulators, straight from their developers" } })
         return out
     }
     readonly property int installedCount: { var n = 0; for (var i = 0; i < all.length; i++) if (all[i].installed) n++; return n }
@@ -47,22 +51,28 @@ FocusScope {
 
     function lineFor(r) {
         var e = r.data
+        if (r.isLink) return e.note
         if (e.state === "downloading") return "Downloading  " + Math.round(e.progress * 100) + " %" + (e.size ? "  of " + e.size : "")
         if (e.state === "installing") return "Android's installer is open"
         if (e.state === "ready") return e.error || "Downloaded - A installs it"
         if (e.state === "error") return e.error
         if (r.isApp) return "This build " + e.installedVersion + (e.update ? "  ·  " + e.latest + " is out" : e.latest ? "  ·  up to date" : "")
+        // another build under the same app id: Android can't tell which one is installed
+        if (e.installed && e.mainBuild === false) return "Same app id as a build you have  ·  newest " + (e.latest || "…")
         if (e.installed) {
             var v = "Installed " + (e.installedVersion || "?")
             if (e.update) return v + "  ·  " + e.latest + " is out" + (e.fromStore ? " (Play Store)" : "")
             return v + (e.latest ? "  ·  up to date" : "")
         }
         if (e.canInstall) return "Newest " + (e.latest || "…") + (e.size ? "  ·  " + e.size : "")
+        // DeckOS downloads it, but its newest release isn't known yet (not checked, or GitHub's hourly limit)
+        if (e.hasDownload && !e.fromStore) return "Newest version not looked up yet  ·  Y checks again"
         return e.latest ? "Newest " + e.latest + "  ·  from its website" : "From its website"
     }
 
     function actionFor(r) {
         var e = r.data
+        if (r.isLink) return "Website"
         if (e.state === "downloading") return Math.round(e.progress * 100) + " %"
         if (e.state === "ready") return "Install"
         if (e.state === "installing") return "…"
@@ -72,12 +82,14 @@ FocusScope {
     }
 
     function act(r) {
-        if (!u || !r) return
+        if (!r) return
+        if (r.isLink) { Qt.openUrlExternally(r.data.link); return }
+        if (!u) return
         var e = r.data
-        if (e.state === "downloading") { u.cancel(r.isApp ? "app" : e.package); return }
+        if (e.state === "downloading") { u.cancel(r.isApp ? "app" : (e.id || e.package)); return }
         if (r.isApp) { if (e.update || e.state === "ready") u.updateApp(); else u.check(true); return }
-        if (e.installed && !e.update && e.state !== "ready") { u.openPage(e.package); return }
-        u.updateEmulator(e.package)
+        if (e.installed && !e.update && e.state !== "ready") { u.openPage(e.id || e.package); return }
+        u.updateEmulator(e.id || e.package)
     }
 
     function sound(s) { try { s.stop(); s.play() } catch (e) {} }
@@ -99,7 +111,8 @@ FocusScope {
             event.accepted = true
         } else if (api.keys.isDetails(event) && !event.isAutoRepeat) {
             var r = rows[current]
-            if (r && !r.isApp && u) u.openPage(r.data.package)
+            if (r && r.isLink) Qt.openUrlExternally(r.data.link)
+            else if (r && !r.isApp && u) u.openPage(r.data.id || r.data.package)
             event.accepted = true
         } else if (api.keys.isFilters(event) && !event.isAutoRepeat) {
             if (u) u.check(true)
@@ -175,16 +188,19 @@ FocusScope {
             width: list.width
             readonly property var e: modelData.data
             title: modelData.isApp ? "DeckOS" : (e.name || "")
-            letter: modelData.isApp ? "D" : ""
+            letter: modelData.isApp ? "D" : (modelData.isLink ? "+" : "")
             icon: !modelData.isApp && e.installed ? "image://androidicons/" + e.package : ""
             line: store.lineFor(modelData)
             lineColor: e.state === "error" ? "#F2A73B" : (e.update ? "#8BD86F" : "#AEB6C0")
-            subline: e.date ? "Released " + store.ago(e.date) : (modelData.isApp ? "" : (e.package || ""))
+            subline: modelData.isLink ? "getemuhub.app"
+                   : modelData.isApp ? (e.date ? "Released " + store.ago(e.date) : "")
+                                     : [(e.systems || []).join(", "), e.deprecated ? "Deprecated" : "", e.note || "",
+                                        e.date ? "Released " + store.ago(e.date) : ""].filter(function (s) { return s !== "" }).join("  ·  ")
             action: store.actionFor(modelData)
             actionAccent: e.update || e.state === "ready" || (!e.installed && e.canInstall && !modelData.isApp)
             progress: e.state === "downloading" ? (e.progress > 0 ? e.progress : -1) : -2
             focused: store.activeFocus && index === store.current
-            dim: !modelData.isApp && !e.installed && !e.canInstall
+            dim: !modelData.isApp && !modelData.isLink && !e.installed && !e.canInstall
             onClicked: { if (store.current === index) store.act(modelData); else store.current = index }
         }
     }

@@ -417,20 +417,43 @@ void RomLibrary::refreshInstalled()
 #endif
 }
 
-QString RomLibrary::chosenEmulator(const CatalogSystem& sys) const
+QString RomLibrary::chosenEmulator(const CatalogSystem& sys, const QString& extension) const
 {
     const auto it = m_systems.find(sys.id);
-    if (it != m_systems.cend() && !it->second.emulator.isEmpty() && sys.emulator(it->second.emulator))
-        return it->second.emulator;
+    if (it != m_systems.cend() && !it->second.emulator.isEmpty()) {
+        const CatalogEmulator* picked = sys.emulator(it->second.emulator);
+        if (picked && picked->takes(extension))
+            return picked->id;
+    }
 
-    // automatic: an installed default (RetroArch core marked default) > any installed > the default
+    // automatic: an installed default (RetroArch's recommended core; 64-bit RetroArch before the others)
+    // > the installed emulator marked recommended > another installed one that's still developed and
+    // not a spoofed build > any installed > the recommended / default one (shown as "Not installed").
+    // With a file type, only the emulators that take it (a .steam id: GameNative, not Winlator).
+    const auto installed = [this](const CatalogEmulator& e) { return m_installed.contains(e.package); };
+    // those made for the type (it's in their list) before those that take everything
+    QVector<const CatalogEmulator*> fit;
     for (const CatalogEmulator& emu : sys.emulators)
-        if (emu.isDefault && m_installed.contains(emu.package)) return emu.id;
+        if (!extension.isEmpty() && emu.extensions.contains(extension)) fit << &emu;
     for (const CatalogEmulator& emu : sys.emulators)
-        if (m_installed.contains(emu.package)) return emu.id;
-    for (const CatalogEmulator& emu : sys.emulators)
-        if (emu.isDefault) return emu.id;
-    return sys.emulators.isEmpty() ? QString() : sys.emulators.first().id;
+        if (emu.takes(extension) && !fit.contains(&emu)) fit << &emu;
+    for (const CatalogEmulator* emu : fit)
+        if (emu->isDefault && installed(*emu) && emu->package == QLatin1String("com.retroarch.aarch64")) return emu->id;
+    for (const CatalogEmulator* emu : fit)
+        if (emu->isDefault && installed(*emu) && !emu->variant) return emu->id;
+    for (const CatalogEmulator* emu : fit)
+        if (emu->recommended && installed(*emu)) return emu->id;
+    for (const CatalogEmulator* emu : fit)
+        if (installed(*emu) && !emu->deprecated && !emu->variant) return emu->id;
+    for (const CatalogEmulator* emu : fit)
+        if (installed(*emu)) return emu->id;
+    for (const CatalogEmulator* emu : fit)
+        if (emu->recommended) return emu->id;
+    for (const CatalogEmulator* emu : fit)
+        if (emu->isDefault && emu->package == QLatin1String("com.retroarch.aarch64")) return emu->id;
+    for (const CatalogEmulator* emu : fit)
+        if (emu->isDefault && !emu->variant) return emu->id;
+    return fit.isEmpty() ? QString() : fit.first()->id;
 }
 
 QString RomLibrary::commandFor(const CatalogSystem& sys) const
@@ -447,20 +470,34 @@ QVariantList RomLibrary::emulatorsFor(const QString& system_id) const
     const CatalogSystem* sys = Catalog::instance().byId(system_id);
     if (!sys)
         return {};
-    QVariantList installed;
-    QVariantList others;
+    // installed first (recommended, then still developed), then the rest the same way; variants (spoofed
+    // builds, 32-bit RetroArch) marked so the page can hide them while they aren't installed
+    QVariantList out;
     for (const CatalogEmulator& emu : sys->emulators) {
-        const bool is_installed = m_installed.contains(emu.package);
-        const QVariantMap item {
+        out << QVariantMap {
             { QStringLiteral("id"), emu.id },
             { QStringLiteral("name"), emu.name },
-            { QStringLiteral("installed"), is_installed },
+            { QStringLiteral("package"), emu.package },
+            { QStringLiteral("installed"), m_installed.contains(emu.package) },
             { QStringLiteral("isDefault"), emu.isDefault },
             { QStringLiteral("achievements"), emu.achievements },
+            { QStringLiteral("retroArch"), emu.retroArch },
+            { QStringLiteral("recommended"), emu.recommended },
+            { QStringLiteral("deprecated"), emu.deprecated },
+            { QStringLiteral("variant"), emu.variant },
+            { QStringLiteral("note"), emu.note },
+            { QStringLiteral("extensions"), emu.extensions },
         };
-        (is_installed ? installed : others) << item;
     }
-    return installed + others;
+    const auto rank = [](const QVariant& v) {
+        const QVariantMap m = v.toMap();
+        return (m.value(QStringLiteral("installed")).toBool() ? 0 : 8)
+             + (m.value(QStringLiteral("recommended")).toBool() ? 0 : 2)
+             + (m.value(QStringLiteral("deprecated")).toBool() || m.value(QStringLiteral("variant")).toBool() ? 4 : 0)
+             + (m.value(QStringLiteral("retroArch")).toBool() ? 1 : 0);
+    };
+    std::stable_sort(out.begin(), out.end(), [&rank](const QVariant& a, const QVariant& b) { return rank(a) < rank(b); });
+    return out;
 }
 
 void RomLibrary::setEmulator(const QString& system_id, const QString& emulator_id)
@@ -636,11 +673,33 @@ bool RomLibrary::writeSystemFile(const CatalogSystem& sys, const ScannedSystem& 
     if (sys.raConsoleId > 0)
         out << "x-ra-console: " << sys.raConsoleId << '\n';
 
+    // DECKOS: a file the system's emulator doesn't take (a .steam app id in a Windows folder run by
+    // Winlator) gets its own command: the best emulator for its type. A custom command is for every game.
+    const auto st = m_systems.find(sys.id);
+    const bool custom = st != m_systems.cend() && !st->second.command.isEmpty();
+    const CatalogEmulator* main_emu = sys.emulator(chosenEmulator(sys));
+    QHash<QString, QString> by_type; // extension -> command ("" = the system's)
+    const auto command_for_type = [&](const QString& ext) -> QString {
+        if (custom || !main_emu || main_emu->takes(ext))
+            return QString();
+        const auto known = by_type.constFind(ext);
+        if (known != by_type.cend())
+            return known.value();
+        const CatalogEmulator* emu = sys.emulator(chosenEmulator(sys, ext));
+        const QString cmd = emu && emu != main_emu && emu->takes(ext) ? launch_command(*emu) : QString();
+        by_type.insert(ext, cmd);
+        return cmd;
+    };
+
     const QStringList titles = game_titles(scanned.files, scanned.folderGames);
     for (int i = 0; i < scanned.files.size(); i++) {
+        const QString& file = scanned.files.at(i);
         out << '\n'
             << "game: " << metadata_escape(titles.at(i)) << '\n'
-            << "file: " << scanned.files.at(i) << '\n';
+            << "file: " << file << '\n';
+        const QString own = command_for_type(scanned.folderGames.contains(file) ? QString() : QFileInfo(file).suffix().toLower());
+        if (!own.isEmpty())
+            out << "launch: " << metadata_escape(own) << '\n';
     }
     out.flush();
 

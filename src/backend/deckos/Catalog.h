@@ -22,6 +22,23 @@ struct CatalogEmulator {
     bool isDefault = false;
     bool retroArch = false;
     bool achievements = false;
+    /// DECKOS: the best choice for the system when installed (picked first by "Automatic")
+    bool recommended = false;
+    /// DECKOS: no longer developed (still listed and usable; picked last)
+    bool deprecated = false;
+    /// DECKOS: another build of an emulator under a borrowed package name (benchmark / game spoofs that
+    /// unlock a phone's performance mode) or 32-bit RetroArch: listed only when it's installed
+    bool variant = false;
+    /// DECKOS: one line shown under its name in Settings > Emulators ("Needs .steam files with the app id")
+    QString note;
+    /// DECKOS: the file types it takes, lower case, no dot (GameNative: "steam"; Winlator: "desktop"...);
+    /// empty: all of its system's. A game of another type goes to the system's best emulator for it.
+    QStringList extensions;
+
+    bool takes(const QString& extension) const
+    {
+        return extensions.isEmpty() || extension.isEmpty() || extensions.contains(extension);
+    }
 };
 
 struct CatalogSystem {

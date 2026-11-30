@@ -35,6 +35,9 @@ namespace {
 constexpr qint64 MINUTE = 60 * 1000;
 constexpr qint64 AUTO_EVERY = 12 * 60 * MINUTE;
 constexpr qint64 FORCE_EVERY = 10 * MINUTE;
+// DECKOS: GitHub answers 60 requests an hour without an account, and the Store lists ~50 projects:
+// what isn't installed (only shown in the Store) is looked up at most once a day
+constexpr qint64 NOT_INSTALLED_EVERY = 24 * 60 * MINUTE;
 const QString APP_ID = QStringLiteral("app");
 const QString REPO = QStringLiteral("aidencantcode/DeckOS-Andorid");
 #ifdef Q_OS_ANDROID
@@ -100,6 +103,7 @@ Updates::Updates(QObject* parent)
     , m_save_timer(new QTimer(this))
 {
     m_app.package = APP_ID;
+    m_app.id = APP_ID;
     m_app.name = QStringLiteral("DeckOS");
     m_save_timer->setSingleShot(true);
     m_save_timer->setInterval(1000);
@@ -204,9 +208,18 @@ void Updates::loadCatalog()
         e.versionFrom = o.value(QStringLiteral("versionFrom")).toString();
         e.urlTemplate = o.value(QStringLiteral("url")).toString();
         e.page = o.value(QStringLiteral("page")).toString();
-        if (e.page.isEmpty() && !e.github.isEmpty())
-            e.page = QStringLiteral("https://github.com/") + e.github + QStringLiteral("/releases");
-        if (!e.package.isEmpty())
+        e.id = o.value(QStringLiteral("id")).toString(e.package);
+        e.host = o.value(QStringLiteral("host")).toString();
+        e.note = o.value(QStringLiteral("note")).toString();
+        e.prerelease = o.value(QStringLiteral("prerelease")).toBool();
+        e.deprecated = o.value(QStringLiteral("deprecated")).toBool();
+        for (const QJsonValue& s : o.value(QStringLiteral("systems")).toArray())
+            e.systems << s.toString();
+        if (e.page.isEmpty() && !e.github.isEmpty()) {
+            e.page = (e.host.isEmpty() ? QStringLiteral("https://github.com/") : QStringLiteral("https://") + e.host + QLatin1Char('/'))
+                   + e.github + QStringLiteral("/releases");
+        }
+        if (!e.package.isEmpty() && !entry(e.id))
             m_entries.append(e);
     }
 }
@@ -222,9 +235,11 @@ void Updates::loadState()
     m_last_check = qint64(o.value(QStringLiteral("lastCheck")).toDouble());
     m_downloads = o.value(QStringLiteral("downloads")).toArray().toVariantList();
     const QJsonObject latest = o.value(QStringLiteral("latest")).toObject();
-    auto restore = [&latest](Entry& e) {
-        const QJsonObject l = latest.value(e.package).toObject();
+    auto restore = [this, &latest](Entry& e) {
+        const QJsonObject l = latest.value(e.id).toObject();
         if (l.isEmpty()) return;
+        if (e.id != APP_ID)
+            m_fetched.insert(e.id, qint64(l.value(QStringLiteral("fetched")).toDouble()));
         e.latest = l.value(QStringLiteral("latest")).toString();
         e.downloadUrl = l.value(QStringLiteral("url")).toString();
         e.notes = l.value(QStringLiteral("notes")).toString();
@@ -248,12 +263,12 @@ void Updates::loadState()
 void Updates::saveState()
 {
     QJsonObject latest;
-    auto keep = [&latest](const Entry& e) {
+    auto keep = [this, &latest](const Entry& e) {
         if (e.latest.isEmpty()) return;
-        latest.insert(e.package, QJsonObject{
+        latest.insert(e.id, QJsonObject{
             { QStringLiteral("latest"), e.latest }, { QStringLiteral("url"), e.downloadUrl },
             { QStringLiteral("notes"), e.notes }, { QStringLiteral("published"), double(e.published) },
-            { QStringLiteral("size"), double(e.size) } });
+            { QStringLiteral("size"), double(e.size) }, { QStringLiteral("fetched"), double(m_fetched.value(e.id, 0)) } });
     };
     keep(m_app);
     for (const Entry& e : qAsConst(m_entries))
@@ -296,7 +311,7 @@ Updates::Entry* Updates::entry(const QString& id)
     if (id == APP_ID)
         return &m_app;
     for (Entry& e : m_entries)
-        if (e.package == id)
+        if (e.id == id)
             return &e;
     return nullptr;
 }
@@ -321,20 +336,31 @@ QVariantMap Updates::toMap(const Entry& e) const
     const bool store = e.installer == QLatin1String("com.android.vending");
     const bool downloadable = !e.downloadUrl.isEmpty();
     bool update = false;
-    if (e.installed && !e.latest.isEmpty()) {
-        const bool numbers = e.installedVersion.contains(QRegularExpression(QStringLiteral("\\d")));
+    // another build under the same package name can't tell which one is installed: no update offers
+    const bool main_build = e.id == e.package;
+    if (main_build && e.installed && !e.latest.isEmpty()) {
+        // a version number on both sides; else (Vita3K's "continuous" release) by date
+        static const QRegularExpression digit(QStringLiteral("\\d"));
+        const bool numbers = e.installedVersion.contains(digit) && e.latest.contains(digit);
         update = numbers ? compareVersions(e.installedVersion, e.latest) < 0
                          : (e.published > 0 && e.installedAt > 0 && e.published > e.installedAt + 24 * 3600 * 1000LL);
     }
     QVariantMap m;
+    m.insert(QStringLiteral("id"), e.id);
     m.insert(QStringLiteral("package"), e.package);
     m.insert(QStringLiteral("name"), e.name);
+    m.insert(QStringLiteral("mainBuild"), main_build);
+    m.insert(QStringLiteral("deprecated"), e.deprecated);
+    m.insert(QStringLiteral("note"), e.note);
+    m.insert(QStringLiteral("systems"), e.systems);
     m.insert(QStringLiteral("installed"), e.installed);
     m.insert(QStringLiteral("installedVersion"), e.installedVersion);
     m.insert(QStringLiteral("latest"), e.latest);
     m.insert(QStringLiteral("update"), update);
     m.insert(QStringLiteral("fromStore"), store);
     m.insert(QStringLiteral("canInstall"), downloadable && !store);
+    // DECKOS: DeckOS downloads it once its newest release is known (before the first check too)
+    m.insert(QStringLiteral("hasDownload"), (!e.github.isEmpty() && !e.asset.isEmpty()) || !e.urlTemplate.isEmpty());
     m.insert(QStringLiteral("page"), e.page);
     m.insert(QStringLiteral("notes"), e.notes);
     m.insert(QStringLiteral("size"), human_size(e.size));
@@ -357,11 +383,13 @@ QVariantList Updates::emulators() const
     QVariantList out;
     for (const Entry& e : m_entries)
         out.append(toMap(e));
-    // installed first, then by name
+    // installed first, deprecated last, then by name
     std::stable_sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
         const QVariantMap x = a.toMap(), y = b.toMap();
         if (x.value(QStringLiteral("installed")).toBool() != y.value(QStringLiteral("installed")).toBool())
             return x.value(QStringLiteral("installed")).toBool();
+        if (x.value(QStringLiteral("deprecated")).toBool() != y.value(QStringLiteral("deprecated")).toBool())
+            return y.value(QStringLiteral("deprecated")).toBool();
         return x.value(QStringLiteral("name")).toString().compare(y.value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) < 0;
     });
     return out;
@@ -394,8 +422,14 @@ void Updates::emitFor(const QString& id)
 
 QNetworkReply* Updates::githubGet(const QString& path)
 {
-    QNetworkRequest request(QUrl(QStringLiteral("https://api.github.com/") + path));
-    request.setRawHeader("Accept", "application/vnd.github+json");
+    return apiGet(QStringLiteral("https://api.github.com/") + path);
+}
+
+QNetworkReply* Updates::apiGet(const QString& url)
+{
+    QNetworkRequest request{QUrl(url)};
+    request.setRawHeader("Accept", url.startsWith(QLatin1String("https://api.github.com/")) ? "application/vnd.github+json"
+                                                                                           : "application/json");
     request.setRawHeader("User-Agent", QByteArrayLiteral("DeckOS/") + appVersion().toUtf8());
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setTransferTimeout(20000);
@@ -429,8 +463,11 @@ void Updates::check(bool force)
     emit emulatorsChanged();
     emit emulatorUpdatesChanged();
     fetchApp(force);
-    for (Entry& e : m_entries)
+    for (Entry& e : m_entries) {
+        if (!e.installed && !e.latest.isEmpty() && now_ms() - m_fetched.value(e.id, 0) < NOT_INSTALLED_EVERY)
+            continue;
         fetchEntry(e, force);
+    }
     if (m_pending == 0)
         emit checkingChanged();
 }
@@ -492,21 +529,26 @@ void Updates::fetchEntry(Entry& e, bool force)
     const QString repo = !e.github.isEmpty() ? e.github : e.versionFrom;
     if (repo.isEmpty())
         return; // a page only
-    const QString key = e.package;
+    const QString key = e.id;
     if (!force && now_ms() - m_fetched.value(key, 0) < FORCE_EVERY)
         return;
     if (force && now_ms() - m_fetched.value(key, 0) < 15 * 1000)
         return;
     m_fetched.insert(key, now_ms());
     const bool versioned = e.github.isEmpty();
-    QNetworkReply* reply = githubGet(QStringLiteral("repos/") + repo + (versioned ? QStringLiteral("/releases/latest")
-                                                                                  : QStringLiteral("/releases?per_page=8")));
-    const QString id = e.package;
-    connect(reply, &QNetworkReply::finished, this, [this, reply, id, versioned]() {
+    // DECKOS: Forgejo / Gitea (Eden's and CapyPS5's own servers) answer /api/v1/repos/.../releases with
+    // the same fields GitHub's releases have (tag_name, prerelease, assets[].browser_download_url...)
+    QNetworkReply* reply = !e.host.isEmpty()
+        ? apiGet(QStringLiteral("https://") + e.host + QStringLiteral("/api/v1/repos/") + repo + QStringLiteral("/releases?limit=8"))
+        : githubGet(QStringLiteral("repos/") + repo + (versioned ? QStringLiteral("/releases/latest")
+                                                                 : QStringLiteral("/releases?per_page=8")));
+    const QString id = e.id;
+    const bool github = e.host.isEmpty();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id, versioned, github]() {
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->error() != QNetworkReply::NoError) {
-            done(reply, status == 403 ? QStringLiteral("GitHub's hourly limit for checks was reached: try again in a while")
-                                      : QString());
+            done(reply, github && status == 403 ? QStringLiteral("GitHub's hourly limit for checks was reached: try again in a while")
+                                                : QString());
             return;
         }
         const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
@@ -540,7 +582,7 @@ void Updates::applyRelease(const QString& id, const QJsonArray& releases)
     const int sdk = device_sdk();
     for (const QJsonValue& v : releases) {
         const QJsonObject r = v.toObject();
-        if (r.value(QStringLiteral("draft")).toBool() || r.value(QStringLiteral("prerelease")).toBool())
+        if (r.value(QStringLiteral("draft")).toBool() || (r.value(QStringLiteral("prerelease")).toBool() && !e->prerelease))
             continue;
         // the matching APK; several (one per Android version, "sdk30"...): the newest the device can run
         QJsonObject pick;
@@ -580,7 +622,7 @@ void Updates::onAppActive()
             e.state = QStringLiteral("installed");
             e.error.clear();
             if (!e.file.isEmpty()) QFile::remove(e.file);
-            recordDownload(e.package, e.name, QStringLiteral("installed"), e.size, e.size, QString(), QString());
+            recordDownload(e.id, e.name, QStringLiteral("installed"), e.size, e.size, QString(), QString());
             emit notice(e.name + QStringLiteral(" updated"), QStringLiteral("Version ") + e.installedVersion + QStringLiteral(" is installed"));
             changed = true;
         }
@@ -656,6 +698,7 @@ void Updates::recordDownload(const QString& id, const QString& name, const QStri
 {
     QVariantMap m;
     m.insert(QStringLiteral("id"), id);
+    m.insert(QStringLiteral("package"), id.section(QLatin1Char('#'), 0, 0)); // its icon
     m.insert(QStringLiteral("name"), name);
     m.insert(QStringLiteral("state"), state);
     m.insert(QStringLiteral("bytes"), bytes);
@@ -711,7 +754,7 @@ void Updates::startDownload(const QString& id)
     recordDownload(id, e->name + QLatin1Char(' ') + e->latest, QStringLiteral("downloading"), 0, e->size, QString(), QString());
     Log::info(LOGMSG("Updates: downloading %1 %2").arg(e->name, e->latest));
     const int notifyId = id == APP_ID ? 1 : 2 + int(std::distance(m_entries.begin(),
-        std::find_if(m_entries.begin(), m_entries.end(), [&id](const Entry& x) { return x.package == id; })));
+        std::find_if(m_entries.begin(), m_entries.end(), [&id](const Entry& x) { return x.id == id; })));
     const QString title = e->name + QLatin1Char(' ') + e->latest;
 
     connect(reply, &QNetworkReply::readyRead, this, [this, id, reply]() {
