@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.1.10 — 2026-11-30
 **Several folders per system, child systems, and Delete / Hide for games and apps.**
 - **In-game menu:** the Performance slider's labels ("Standard" at the left end) aren't cut off any more.
 - **Settings › Systems:**
