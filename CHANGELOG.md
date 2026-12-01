@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.0 — 2026-12-01
 **Phase 2 begins: customization. Hidden collections now hide their games too.**
 - Hidden collections: a game whose collections are all hidden leaves All games, Home, Search and everything else, and is listed in Settings › Library › Hidden apps. A game that is still in a visible collection stays everywhere.
 - Hidden apps: A on a game asks which visible collection to put it in (or a new one). That shows it again, also for games you hid yourself.
