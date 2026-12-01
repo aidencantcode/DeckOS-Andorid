@@ -53,6 +53,10 @@ property real pageHeight: root.height * 1.9
 property real topH: 95
 property bool safeAltHomeScreen: theme ? theme.alternativeHomeScreen : false
 property int safeGameListSize: theme ? theme.gameListSize : 2
+// DECKOS 0.2.0: Customization › Home layout › Carousel - wide tiles, the selection fixed in the middle
+readonly property bool carousel: !!theme && theme.homeLayout === 1
+readonly property real carouselH: 0.62
+onCarouselChanged: gameList.snapLater()
 property real middleH: root.safeAltHomeScreen ? (root.height * 0.91) : (root.height * (0.635 + (root.safeGameListSize - 1.5) * 0.08125))
 property real bottomH: pageHeight - topH - middleH
 
@@ -334,7 +338,7 @@ function toggleOptionsMenu() {
 
     Rectangle { // фон
         anchors.fill: parent
-        color: "#111"
+        color: theme.hasCustomBackground ? "transparent" : "#111"
     }
 Item {
         id: animatedContent
@@ -571,7 +575,7 @@ Rectangle {
     id: middleZone
     width: content.width
     height: root.middleH
-    color: theme.highContrastHome ? "#0F1318" : "black"
+    color: theme.hasCustomBackground ? "transparent" : (theme.highContrastHome ? "#0F1318" : "black")
     z: 5
 
     // ======== ФОН ========
@@ -625,7 +629,7 @@ Rectangle {
             // straight from the cache instead of popping in mid-fade
             sourceSize.width: 1920
             sourceSize.height: 1080
-            visible: source != "" && !theme.highContrastHome
+            visible: source != "" && !theme.highContrastHome && !theme.hasCustomBackground
             z: 0
         }
 
@@ -676,7 +680,7 @@ Rectangle {
         asynchronous: true
         sourceSize.width: 1920
         sourceSize.height: 1080
-        visible: source != "" && !theme.highContrastHome
+        visible: source != "" && !theme.highContrastHome && !theme.hasCustomBackground
         opacity: 0.4
         z: 0
         transform: Translate { x: backgroundTransform.x }
@@ -694,7 +698,7 @@ Rectangle {
         anchors.centerIn: parent
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        visible: source != "" && !theme.highContrastHome
+        visible: source != "" && !theme.highContrastHome && !theme.hasCustomBackground
         playing: visible && status === AnimatedImage.Ready && theme.animatedCovers && (!theme.animationInFocus || root.focusZone === 1)
 
 
@@ -839,6 +843,7 @@ Timer {
             GradientStop { position: 1.0; color: "#0F1318" }
             GradientStop { position: 0.3; color: "transparent" }
         }
+        visible: !theme.hasCustomBackground // DECKOS 0.2.0: the user's background shows through
         z: 4
     }
     Rectangle {
@@ -847,6 +852,7 @@ Timer {
             GradientStop { position: 1.0; color: "#0F1318" }
             GradientStop { position: 0.8; color: "transparent" }
         }
+        visible: !theme.hasCustomBackground
         z: 10
     }
 
@@ -880,18 +886,22 @@ SortFilterProxyModel {
             left: parent.left
             right: parent.right
             top: parent.top
-            leftMargin: 60
-            rightMargin: 45
+            leftMargin: root.carousel ? 0 : 60
+            rightMargin: root.carousel ? 0 : 45
             topMargin: root.safeAltHomeScreen ? (middleZone.height - middleZone.innerH - 70) : middleZone.vMargin
         }
         height: middleZone.innerH
         orientation: ListView.Horizontal
-        spacing: 33
+        spacing: root.carousel ? 26 : 33
         clip: false
                 // Моделью становится число: количество игр + 1 (максимум 11)
         model: Math.min(11, (middleSorted.count + 1))
         property int currentIndex: 0
         property int displayCount: count                 
+        // DECKOS 0.2.0: in the carousel the first and last tiles can reach the middle too
+        readonly property real carouselTileW: height * root.carouselH * 92 / 43
+        header: Item { width: root.carousel ? Math.max(0, (gameList.width - gameList.carouselTileW) / 2 - gameList.spacing) : 0; height: 1 }
+        footer: Item { width: root.carousel ? Math.max(0, (gameList.width - gameList.carouselTileW) / 2 - gameList.spacing) : 0; height: 1 }
 z: 5
 // DECKOS: only animateToIndex scrolls the row. ListView's own highlight range and arrow keys moved its
 // internal current item (this currentIndex shadows it) and scrolled the row away from the selection.
@@ -927,9 +937,11 @@ function scrollTarget(idx) {
         w = it.width
     } else { // not built yet: StMini's layout, from the row's origin
         var wideW = height * 92 / 43, normalW = height * 6 / 9
+        if (root.carousel) { wideW = height * root.carouselH * 92 / 43; normalW = wideW }
         x = originX + (idx === 0 ? 0 : wideW + spacing + (idx - 1) * (normalW + spacing))
         w = idx === 0 ? wideW : normalW
     }
+    if (root.carousel) return x - width / 2 + w / 2 // DECKOS 0.2.0: the selection always in the middle
     var first = itemAtIndex(0), last = itemAtIndex(count - 1)
     var minX = first ? first.x : originX
     var maxX = Math.max(minX, last ? last.x + last.width - width : minX + contentWidth - width)
@@ -1016,14 +1028,15 @@ sNav.play();
     // 1. ПРАВИЛЬНЫЙ объект игры
     property var modelData: middleSorted.revision >= 0 && index < middleSorted.count ? api.allGames.get(middleSorted.mapToSource(index)) : null
     property bool isGrayPlaceholder: index === (gameList.count - 1)
-    property bool isWide: index === 0
-    property real dH: gameList.height
+    property bool isWide: index === 0 || root.carousel // DECKOS 0.2.0: every tile wide in the carousel
+    property real dH: gameList.height * (root.carousel ? root.carouselH : 1)
     property real scaleFactor: index === gameList.currentIndex && gameList.focus ? 1.04 : 1.0
 
     // 2. СИНХРОНИЗИРОВАННАЯ проверка изображения (как в Bottom Zone)
     // Используем theme.getAssetSource, так как это конечная инстанция истины
     property string posterSource: {
         if (isGrayPlaceholder || !modelData) return ""
+        if (root.carousel) return theme.getAssetSource("steam", modelData) || theme.getAssetSource("background", modelData) || theme.getAssetSource("poster", modelData)
         return isWide ? theme.getAssetSource("steam", modelData) : theme.getAssetSource("poster", modelData)
     }
     property bool hasImg: posterSource !== ""
@@ -1031,6 +1044,9 @@ sNav.play();
     visible: true
     height: dH
     width: isWide ? dH * 92 / 43 : dH * 6 / 9
+    y: root.carousel ? (gameList.height - dH) / 2 : 0
+    opacity: root.carousel && index !== gameList.currentIndex ? 0.75 : 1
+    Behavior on opacity { NumberAnimation { duration: 200 } }
 
     // ======== Контейнер игры ========
 Rectangle {
@@ -1210,13 +1226,14 @@ Column {
     z: 110 
     
     // 1. Жесткая привязка по X
-    x: gameDelegate.x - gameList.contentX + 60 - 7
+    x: root.carousel ? gameDelegate.x - gameList.contentX + (gameDelegate.width - width) / 2
+                     : gameDelegate.x - gameList.contentX + 60 - 7
     
     // 2. Базовая позиция по Y + смещение для анимации
     property real appearanceOffset: visible ? 0 : 15 
     y: root.safeAltHomeScreen
         ? (gameList.y - height - 30 - appearanceOffset)
-        : (gameList.y + gameDelegate.height + 25 + appearanceOffset)
+        : (gameList.y + gameDelegate.y + gameDelegate.height + 25 + appearanceOffset)
     
     // 3. Анимируем только смещение!
     Behavior on appearanceOffset {
@@ -1443,7 +1460,7 @@ Rectangle {
     id: bottomZone
     width: content.width
     height: root.bottomH
-    color: "#0F1318"
+    color: theme.hasCustomBackground ? "transparent" : "#0F1318"
     z: 10
     
     Item { // DECKOS: was a Column whose children use anchors (Column ignored them and warned)
@@ -2411,7 +2428,7 @@ Item {
             bottom: parent.bottom
         }
         width: 27  // Ширина радиуса × 2
-        color: "#1A9EFF"
+        color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
         radius: 40  // ЛЮБОЙ радиус
     }
 }

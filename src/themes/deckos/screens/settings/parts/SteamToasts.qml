@@ -98,7 +98,7 @@ Item {
                 anchors.left: parent.left
                 anchors.leftMargin: 16 * toasts.unit
                 anchors.verticalCenter: parent.verticalCenter
-                color: badge.status === Image.Ready ? "transparent" : "#1A9FFF"
+                color: badge.status === Image.Ready ? "transparent" : (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                 Text {
                     anchors.centerIn: parent
                     visible: badge.status !== Image.Ready
@@ -157,7 +157,7 @@ Item {
                     height: parent.height
                     radius: parent.radius
                     width: parent.width * Math.max(0, Math.min(1, model.progress))
-                    color: "#1A9FFF"
+                    color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                     Behavior on width { NumberAnimation { duration: 200 } }
                 }
             }

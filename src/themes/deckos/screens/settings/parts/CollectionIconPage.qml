@@ -289,7 +289,7 @@ FocusScope {
                     radius: 4 * page.u
                     color: selected ? "#3d4450" : "#1b2129"
                     opacity: usable ? 1 : 0.45
-                    Rectangle { visible: parent.selected; width: 6 * page.u; height: parent.height; color: "#1a9fff" }
+                    Rectangle { visible: parent.selected; width: 6 * page.u; height: parent.height; color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") }
                     Column {
                         anchors { left: parent.left; leftMargin: 34 * page.u; right: valueText.left; rightMargin: 20 * page.u; verticalCenter: parent.verticalCenter }
                         spacing: 4 * page.u
@@ -300,7 +300,7 @@ FocusScope {
                         id: valueText
                         anchors { right: parent.right; rightMargin: 34 * page.u; verticalCenter: parent.verticalCenter }
                         text: page.rowValue(modelData.id)
-                        color: modelData.id === "mode" && page.custom ? "#1a9fff" : "#c7d5e0"
+                        color: modelData.id === "mode" && page.custom ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "#c7d5e0"
                         font.family: bold.name
                         font.pixelSize: 28 * page.u
                     }
@@ -344,7 +344,7 @@ FocusScope {
                 height: 70 * page.u
                 radius: 4 * page.u
                 color: selected ? "#3d4450" : (index === page.entryIndex ? "#232a33" : "transparent")
-                Rectangle { visible: index === page.entryIndex; width: 6 * page.u; height: parent.height; color: "#1a9fff" }
+                Rectangle { visible: index === page.entryIndex; width: 6 * page.u; height: parent.height; color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") }
                 Text {
                     anchors { left: parent.left; leftMargin: 26 * page.u; right: parent.right; rightMargin: 16 * page.u; verticalCenter: parent.verticalCenter }
                     text: modelData.name
@@ -373,7 +373,7 @@ FocusScope {
                 delegate: Column {
                     spacing: 6 * page.u
                     Text { text: modelData.label; color: index === page.kindIndex ? "white" : "#8b929a"; font.family: bold.name; font.pixelSize: 28 * page.u }
-                    Rectangle { width: parent.width; height: 4 * page.u; color: index === page.kindIndex ? "#1a9fff" : "transparent" }
+                    Rectangle { width: parent.width; height: 4 * page.u; color: index === page.kindIndex ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "transparent" }
                     MouseArea { width: parent.width; height: 40 * page.u; onClicked: { page.kindIndex = index; page.loadKind() } }
                 }
             }

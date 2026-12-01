@@ -52,8 +52,12 @@ public:
     Q_INVOKABLE bool hideGame(QObject* game);
     /// shows it again (by its key, from hiddenGames()); the library reloads
     Q_INVOKABLE void unhideGame(const QString& key);
-    /// [{ key, title, collection }], by title
+    /// [{ key, title, collection, byCollection }], by title. byCollection: not hidden itself, but every
+    /// collection it is in is hidden (collection = their names)
     Q_INVOKABLE QVariantList hiddenGames() const;
+    /// DECKOS: puts a hidden game (by key) into a visible collection, existing or new, and shows it again
+    /// if it was hidden itself; the library reloads. "" when done, else what's wrong
+    Q_INVOKABLE QString showInCollection(const QString& key, const QString& collection);
 
     /// Settings > Collections: every collection, hidden ones too, by name: { name, count, hidden,
     /// shortName (a ROM-folder collection's system id), user (made in DeckOS, not by the library) }
@@ -115,6 +119,7 @@ private:
     QStringList m_hidden_names;                         // saved
     struct HiddenGame { QString key, title, collection; };
     std::vector<HiddenGame> m_hidden_games;             // saved
+    std::vector<HiddenGame> m_coll_hidden_games;        // all their collections hidden, last apply()
     QMap<QString, QString> m_renames;                   // a library collection's own name -> the user's
     std::vector<QPointer<model::Collection>> m_hidden;  // the hidden ones since the last apply()
     QSet<QString> m_library_names;                      // the library's own names (lower case), last apply()

@@ -176,7 +176,7 @@ FocusScope {
                             height: keyRow.height
                             color: current ? "white" : (key.spec ? "black" : "#0F1318")
                             border.width: lit ? 2 : 0
-                            border.color: "#1A9FFF"
+                            border.color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
 
                             // controller glyph (bottom left) + name (bottom right) on the action keys
                             Text {
@@ -197,7 +197,7 @@ FocusScope {
                                 // narrow screens (Retroid Pocket Classic): shrink instead of cutting the name off
                                 fontSizeMode: Text.HorizontalFit
                                 minimumPixelSize: 11
-                                color: keyCap.lit && !keyCap.current ? "#1A9FFF" : (keyCap.current ? "black" : "white")
+                                color: keyCap.lit && !keyCap.current ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : (keyCap.current ? "black" : "white")
                                 horizontalAlignment: key.glyph ? Text.AlignRight : Text.AlignHCenter
                                 x: key.glyph ? glyphText.x + glyphText.width + 6 : 6
                                 width: keyCap.width - x - (key.glyph ? 12 : 6)

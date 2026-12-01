@@ -123,7 +123,7 @@ FocusScope {
     Text {
         id: gameText
         text: picker.game ? picker.game.title : ""
-        color: "#1a9fff"
+        color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
         font.pixelSize: 30
         font.family: bold.name
         elide: Text.ElideRight
@@ -171,7 +171,7 @@ FocusScope {
             readonly property var row: isNew ? null : picker.rows[index]
             width: list.width
             height: 80
-            color: active ? (isNew ? "#1a9fff" : "#30343A") : "transparent"
+            color: active ? (isNew ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "#30343A") : "transparent"
 
             // tick box
             Rectangle {
@@ -182,7 +182,7 @@ FocusScope {
                 anchors.left: parent.left
                 anchors.leftMargin: 50
                 anchors.verticalCenter: parent.verticalCenter
-                color: row && row.member ? (row.mine ? "#1a9fff" : "#5B6470") : "transparent"
+                color: row && row.member ? (row.mine ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "#5B6470") : "transparent"
                 border.width: row && row.member ? 0 : 2
                 border.color: "#8B929A"
                 Text {
@@ -197,7 +197,7 @@ FocusScope {
             Text {
                 id: nameText
                 text: isNew ? "+  New collection…" : (row ? row.name : "")
-                color: isNew && !active ? "#1a9fff" : "white"
+                color: isNew && !active ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "white"
                 font.pixelSize: 30
                 font.family: bold.name
                 elide: Text.ElideRight

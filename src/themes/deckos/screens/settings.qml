@@ -123,7 +123,7 @@ FocusScope {
         Rectangle {
             id: background
             anchors.fill: parent
-            color: "#0F1318"
+            color: theme.hasCustomBackground ? "transparent" : "#0F1318"
         }
 
         Row {
@@ -275,7 +275,7 @@ FocusScope {
                 width: parent.width * 0.74
                 height: parent.height - topBar.height
                 anchors.verticalCenter: parent.verticalCenter
-                color: "#0F1318"
+                color: theme.hasCustomBackground ? "transparent" : "#0F1318"
                 clip: false // ВАЖНО: обрезает контент при анимации за пределами зоны
 
                 Loader {
@@ -1049,7 +1049,7 @@ FocusScope {
                         width: 11; visible: theme.currentPage === buttonIndex
                         Rectangle {
                             anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-                            width: 27; color: "#1A9EFF"; radius: 40
+                            width: 27; color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff"); radius: 40
                         }
                     }
                     Row {

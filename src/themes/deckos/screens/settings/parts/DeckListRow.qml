@@ -103,7 +103,7 @@ Item {
                 height: parent.height
                 radius: 3
                 width: parent.width * Math.max(0, Math.min(1, row.progress))
-                color: "#1A9FFF"
+                color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                 Behavior on width { NumberAnimation { duration: 200 } }
             }
             Rectangle { // unknown length: a segment running along
@@ -111,7 +111,7 @@ Item {
                 height: parent.height
                 width: parent.width * 0.2
                 radius: 3
-                color: "#1A9FFF"
+                color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                 NumberAnimation on x {
                     from: -row.width * 0.2; to: row.width
                     duration: 1100; loops: Animation.Infinite
@@ -128,7 +128,7 @@ Item {
         width: visible ? Math.max(130, actionText.implicitWidth + 36) : 0
         height: 54
         radius: 4
-        color: row.focused ? (row.actionAccent ? "#1A9FFF" : "white") : (row.actionAccent ? "#1A5E93" : "#30353E")
+        color: row.focused ? (row.actionAccent ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "white") : (row.actionAccent ? "#1A5E93" : "#30353E")
         Text {
             id: actionText
             anchors.centerIn: parent

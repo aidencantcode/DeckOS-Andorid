@@ -23,7 +23,7 @@ FocusScope {
     readonly property color _bgCard: lightTheme ? "#f8f9fc" : "#1c2533"
     readonly property color _bgHighlight: lightTheme ? "#e9ecef" : "#3d4450"
     readonly property color _progressBg: lightTheme ? "#d1d5db" : "#585a60"
-    readonly property color _progressFill: lightTheme ? "#1a6b7a" : "#1a9fff"
+    readonly property color _progressFill: lightTheme ? "#1a6b7a" : (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
     readonly property color _progressFull: lightTheme ? "#0d9488" : "#f5a623"
     readonly property color _borderColor: lightTheme ? "#cbd5e1" : "#2a3a48"
     readonly property color _buttonBg: lightTheme ? "#e2e8f0" : "#1e2d3a"

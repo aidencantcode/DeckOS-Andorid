@@ -224,7 +224,7 @@ Item {
                                 id: labelText
                                 width: Math.min(implicitWidth, parent.width - (tagRow.width > 0 ? tagRow.width + 16 : 0))
                                 text: row.label
-                                color: row.danger ? "#ff5a52" : row.accent ? "#1a9fff" : "white"
+                                color: row.danger ? "#ff5a52" : row.accent ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "white"
                                 font.pixelSize: 30
                                 font.family: bold.name
                                 elide: Text.ElideRight

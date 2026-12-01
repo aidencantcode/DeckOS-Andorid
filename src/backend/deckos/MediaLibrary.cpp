@@ -19,7 +19,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QColor>
 #include <QGuiApplication>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMutex>
@@ -719,6 +721,56 @@ void MediaLibrary::onPicked(QPointer<QObject> obj, const QString& asset, const Q
 #else
     Q_UNUSED(asset);
 #endif
+}
+
+
+// --- DECKOS: accent colour from a background ------------------------------------------------------------
+
+QString MediaLibrary::accentFrom(const QString& path) const
+{
+    const QString local = path.startsWith(QLatin1String("file:")) ? QUrl(path).toLocalFile() : path;
+    QImageReader reader(local);
+    const QSize size = reader.size();
+    if (size.isValid())
+        reader.setScaledSize(size.scaled(64, 64, Qt::KeepAspectRatio));
+    return accentFromImage(reader.read());
+}
+
+QString MediaLibrary::accentFromImage(const QImage& image) const
+{
+    if (image.isNull())
+        return {};
+    const QImage img = (image.width() > 96 ? image.scaled(64, 64, Qt::KeepAspectRatio) : image).convertToFormat(QImage::Format_RGB32);
+    // 24 hue buckets weighted by how vivid each pixel is; the heaviest bucket's average colour wins
+    double weight[24] = {}, r[24] = {}, g[24] = {}, b[24] = {};
+    double grey = 0, gr = 0, gg = 0, gb = 0;
+    for (int y = 0; y < img.height(); y++) {
+        const QRgb* line = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+        for (int x = 0; x < img.width(); x++) {
+            const QColor c(line[x]);
+            const double s = c.hsvSaturationF(), v = c.valueF();
+            gr += c.redF(); gg += c.greenF(); gb += c.blueF(); grey += 1;
+            if (s < 0.25 || v < 0.25)
+                continue;
+            const int h = qBound(0, c.hsvHue() * 24 / 360, 23);
+            const double w = s * s * v;
+            weight[h] += w; r[h] += c.redF() * w; g[h] += c.greenF() * w; b[h] += c.blueF() * w;
+        }
+    }
+    int best = 0;
+    for (int i = 1; i < 24; i++)
+        if (weight[i] > weight[best]) best = i;
+    QColor out;
+    if (weight[best] > grey * 0.01)
+        out = QColor::fromRgbF(r[best] / weight[best], g[best] / weight[best], b[best] / weight[best]);
+    else if (grey > 0)
+        out = QColor::fromRgbF(gr / grey, gg / grey, gb / grey); // a grey picture: a light grey accent
+    else
+        return {};
+    // bright enough for white text on it and for highlights on a dark interface
+    const double s = out.hsvSaturationF() < 0.2 ? out.hsvSaturationF() : qMax(0.55, out.hsvSaturationF());
+    out = QColor::fromHsvF(qMax(0.0, out.hsvHueF()), s, qBound(0.75, out.valueF() * 1.4, 0.95));
+    return out.name();
 }
 
 

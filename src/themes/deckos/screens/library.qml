@@ -92,7 +92,7 @@ SortFilterProxyModel {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#0F1318"
+                color: theme.hasCustomBackground ? "transparent" : "#0F1318"
 
                 GridView {
                     id: gridView
@@ -860,7 +860,7 @@ function toggleSortMenu() {
     Rectangle {
         id: globalBackground
         anchors.fill: parent
-        color: "#0F1318" // Тот самый цвет темы
+        color: theme.hasCustomBackground ? "transparent" : "#0F1318" // Тот самый цвет темы
         z: -100 // Всегда сзади всех
     }
 
@@ -2817,7 +2817,7 @@ FocusScope {
                                 bottom: parent.bottom
                             }
                             width: 27
-                            color: "#1A9EFF"
+                            color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                             radius: 40
                         }
                     }

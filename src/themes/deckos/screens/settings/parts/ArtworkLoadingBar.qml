@@ -49,7 +49,7 @@ Item {
         Rectangle { // how far the library's thumbnails have got
             visible: bar.determinate
             height: parent.height
-            color: "#1A9FFF"
+            color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
             width: parent.width * Math.max(0.02, 1 - bar.warming / Math.max(1, bar.total))
             Behavior on width { NumberAnimation { duration: 250 } }
         }
@@ -58,7 +58,7 @@ Item {
             visible: !bar.determinate
             height: parent.height
             width: parent.width * 0.22
-            color: "#1A9FFF"
+            color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
             NumberAnimation on x {
                 from: -track.width * 0.22; to: track.width
                 duration: 1100; loops: Animation.Infinite

@@ -3,6 +3,12 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**Phase 2 begins: customization. Hidden collections now hide their games too.**
+- Hidden collections: a game whose collections are all hidden leaves All games, Home, Search and everything else, and is listed in Settings › Library › Hidden apps. A game that is still in a visible collection stays everywhere.
+- Hidden apps: A on a game asks which visible collection to put it in (or a new one). That shows it again, also for games you hid yourself.
+- Settings › Customization › Background: use a picture, GIF or video as the background of the whole interface, or go back to Steam's default. Dim it from 0 to 90 %.
+- Interface colour (buttons, highlights, progress bars): Steam blue, taken from your background (pictures, GIFs and videos), or your own colour (8 presets, or type a hex code).
+- Home layout › Carousel: wide tiles, the selected game fixed in the middle, and the row slides under it.
 
 ## 0.1.95 — 2026-11-30
 **The 0.1.10 build under its intended number.** 0.1.10 went out under the wrong number by mistake: `ship.ps1 -Build` didn't take effect. The features are the same; see 0.1.10 below.

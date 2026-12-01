@@ -54,6 +54,7 @@ private slots:
     void apply_puts_them_after_the_system();
     void add_and_remove_while_running();
     void hide_and_rename();
+    void hidden_collections_hide_their_only_games();
 
 private:
     // a library with two GBA games (A, B) and one Android app (C)
@@ -234,6 +235,59 @@ void test_UserCollections::hide_and_rename()
     const QJsonObject root = QJsonDocument::fromJson(saved.readAll()).object();
     QVERIFY(root.value(QStringLiteral("renames")).toObject().isEmpty());
     QVERIFY(root.value(QStringLiteral("hidden")).toArray().isEmpty());
+}
+
+
+void test_UserCollections::hidden_collections_hide_their_only_games()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("collections.json"));
+    QString key_a, key_b;
+    {
+        auto [collections, games] = library(dir);
+        key_a = deckos::GameOverrides::keyFor(*by_title(games, QStringLiteral("A")));
+        key_b = deckos::GameOverrides::keyFor(*by_title(games, QStringLiteral("B")));
+    }
+    // GBA hidden; A is also in the visible "Keep"
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(QJsonObject {
+        { QStringLiteral("hidden"), QJsonArray { QStringLiteral("GBA") } },
+        { QStringLiteral("collections"), QJsonArray { QJsonObject {
+            { QStringLiteral("name"), QStringLiteral("Keep") }, { QStringLiteral("games"), QJsonArray { key_a } } } } },
+    }).toJson());
+    file.close();
+
+    {
+        auto [collections, games] = library(dir);
+        model::ApiObject api(backend::CliArgs {});
+        deckos::UserCollections user(&api, path);
+        user.apply(collections, games);
+        QStringList titles;
+        for (const model::Game* g : games)
+            titles << g->title();
+        titles.sort();
+        QCOMPARE(titles, (QStringList { QStringLiteral("A"), QStringLiteral("C") })); // B: only in hidden GBA
+        const QVariantList hidden = user.hiddenGames();
+        QCOMPARE(hidden.size(), 1);
+        QCOMPARE(hidden.at(0).toMap().value(QStringLiteral("key")).toString(), key_b);
+        QVERIFY(hidden.at(0).toMap().value(QStringLiteral("byCollection")).toBool());
+        api.setGameData(std::move(collections), std::vector<model::Game*>(games));
+
+        // shown again in a visible collection; a hidden one is refused
+        QVERIFY(!user.showInCollection(key_b, QStringLiteral("gba")).isEmpty());
+        QSignalSpy reload(&user, &deckos::UserCollections::hiddenGamesChanged);
+        QCOMPARE(user.showInCollection(key_b, QStringLiteral("Keep")), QString());
+        QCOMPARE(reload.count(), 1);
+    }
+
+    // the next load: B is back
+    auto [collections, games] = library(dir);
+    deckos::UserCollections user(nullptr, path);
+    user.apply(collections, games);
+    QCOMPARE(games.size(), size_t(3));
+    QVERIFY(user.hiddenGames().isEmpty());
 }
 
 

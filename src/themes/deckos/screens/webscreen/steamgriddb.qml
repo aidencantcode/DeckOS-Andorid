@@ -2413,7 +2413,7 @@ Item {
                         Rectangle {
                             anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                             width: 27
-                            color: "#1A9EFF"
+                            color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                             radius: 40
                         }
                     }

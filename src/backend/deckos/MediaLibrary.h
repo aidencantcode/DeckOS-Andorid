@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <QImage>
 #include <QObject>
 #include <QPointer>
 #include <QList>
@@ -78,6 +79,12 @@ public:
     /// storage); its address then leaves the memory, so every page shows the file. One game, or every
     /// game (after each library load).
     Q_INVOKABLE void localizeWebPicks(QObject* game = nullptr);
+
+    /// DECKOS: Customization › Accent from background: the picture's (or a GIF's first frame's) most vivid
+    /// colour, made bright enough for buttons and highlights. "#rrggbb", "" if it can't be read
+    Q_INVOKABLE QString accentFrom(const QString& path) const;
+    /// the same for a picture in memory (a video background's frame, from grabToImage)
+    Q_INVOKABLE QString accentFromImage(const QImage& image) const;
 
     /// keys.txt changed since it was last read (or was never read)
     Q_INVOKABLE bool keysChanged() const;

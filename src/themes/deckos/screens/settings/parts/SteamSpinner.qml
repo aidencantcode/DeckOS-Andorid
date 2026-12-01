@@ -6,7 +6,7 @@ import QtGraphicalEffects 1.15
 Item {
     id: spinner
     property real size: 64
-    property color color: "#1a9fff"
+    property color color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
     property bool running: visible
     width: size
     height: size

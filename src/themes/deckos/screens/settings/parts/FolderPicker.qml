@@ -173,7 +173,7 @@ FocusScope {
             readonly property bool isUp: !!entry && entry.name === ".."
             width: list.width
             height: 80
-            color: active ? (isUse ? "#1a9fff" : "#30343A") : "transparent"
+            color: active ? (isUse ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "#30343A") : "transparent"
             opacity: (isUse || isNew) && !picker.canUseFolder ? 0.4 : 1.0
 
             Text {
@@ -181,7 +181,7 @@ FocusScope {
                     : isNew ? "+  New folder here"
                     : isUp ? "‹  Up one level"
                     : entry ? ((entry.isDir ? "▸  " : "    ") + entry.name) : ""
-                color: isUse && !active ? "#1a9fff" : "white"
+                color: isUse && !active ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "white"
                 font.pixelSize: 28
                 font.family: bold.name
                 elide: Text.ElideRight

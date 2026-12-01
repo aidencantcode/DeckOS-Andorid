@@ -145,7 +145,7 @@ Item {
         Rectangle {
             width: parent.width * Math.max(0, Math.min(1, ic.progress))
             height: parent.height
-            color: "#1A9FFF"
+            color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
             Behavior on width { NumberAnimation { duration: 200 } }
         }
     }

@@ -1018,7 +1018,7 @@ FocusScope {
                         width: 11; visible: theme.currentPage === buttonIndex
                         Rectangle {
                             anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-                            width: 27; color: "#1A9EFF"; radius: 40
+                            width: 27; color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff"); radius: 40
                         }
                     }
                     Row {

@@ -377,6 +377,35 @@ void UserCollections::apply(std::vector<model::Collection*>& collections, std::v
         collections.erase(new_end, collections.end());
     }
 
+    // DECKOS: a game whose collections are all hidden leaves All games, Home and the rest too (it stays in
+    // its hidden collections and is listed in Hidden apps). One visible collection keeps it in the library
+    m_coll_hidden_games.clear();
+    if (!m_hidden.empty()) {
+        QSet<const model::Collection*> hidden_set;
+        for (const QPointer<model::Collection>& c : m_hidden)
+            hidden_set.insert(c.data());
+        const auto new_end = std::remove_if(games.begin(), games.end(), [&](model::Game* game) {
+            const auto& colls = game->collectionsModel()->entries();
+            if (colls.empty())
+                return false;
+            QStringList names;
+            for (const model::Collection* c : colls) {
+                if (!hidden_set.contains(c))
+                    return false;
+                names << c->name();
+            }
+            m_coll_hidden_games.push_back({ GameOverrides::keyFor(*game), game->title(), names.join(QStringLiteral(", ")) });
+            if (m_api) {
+                game->moveToThread(m_api->thread());
+                game->setParent(m_api);
+            }
+            return true;
+        });
+        games.erase(new_end, games.end());
+        if (!m_coll_hidden_games.empty())
+            Log::info(LOGTAG, LOGMSG("%1 games only in hidden collections left out").arg(m_coll_hidden_games.size()));
+    }
+
     std::sort(collections.begin(), collections.end(), model::sort_collections);
     if (!m_entries.empty() || !m_renames.isEmpty() || !m_hidden.empty()) {
         Log::info(LOGTAG, LOGMSG("Your collections: %1, %2 games put in them, %3 renamed, %4 hidden")
@@ -445,6 +474,7 @@ bool UserCollections::setHidden(const QString& name, bool hide)
         Log::info(LOGTAG, LOGMSG("Collection `%1` shown again").arg(name));
     }
     emit listChanged();
+    emit hiddenGamesChanged(); // games only in hidden collections leave (or come back to) the library
     return true;
 }
 
@@ -663,13 +693,61 @@ QVariantList UserCollections::hiddenGames() const
     std::sort(list.begin(), list.end(), [](const HiddenGame& a, const HiddenGame& b) {
         return QString::localeAwareCompare(a.title, b.title) < 0;
     });
+    const size_t own = list.size();
+    QSet<QString> seen;
+    for (const HiddenGame& h : list)
+        seen.insert(h.key);
+    for (const HiddenGame& h : m_coll_hidden_games) {
+        if (!seen.contains(h.key))
+            list.push_back(h);
+    }
+    using Row = std::pair<HiddenGame, bool>;
+    std::vector<Row> rows;
+    for (size_t i = 0; i < list.size(); i++)
+        rows.emplace_back(list[i], i >= own);
+    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+        return QString::localeAwareCompare(a.first.title, b.first.title) < 0;
+    });
     QVariantList out;
-    for (const HiddenGame& h : list) {
+    for (const auto& r : rows) {
         out.append(QVariantMap {
-            { QStringLiteral("key"), h.key }, { QStringLiteral("title"), h.title }, { QStringLiteral("collection"), h.collection },
+            { QStringLiteral("key"), r.first.key }, { QStringLiteral("title"), r.first.title },
+            { QStringLiteral("collection"), r.first.collection }, { QStringLiteral("byCollection"), r.second },
         });
     }
     return out;
+}
+
+QString UserCollections::showInCollection(const QString& key, const QString& name)
+{
+    const QString clean = name.simplified();
+    if (key.isEmpty())
+        return tr("No game selected");
+    if (clean.isEmpty())
+        return tr("Type a name for the collection");
+    if (clean.length() > MAX_NAME)
+        return tr("That name is too long (%1 letters at most)").arg(MAX_NAME);
+    if (hiddenCollection(clean))
+        return tr("%1 is hidden too - pick a collection that is shown").arg(clean);
+    {
+        const QMutexLocker lock(&m_lock);
+        model::Collection* const coll = collection(clean);
+        const QString coll_name = coll ? coll->name() : clean;
+        Entry* e = entry(coll_name);
+        if (!e) {
+            m_entries.push_back({ coll_name, {} });
+            e = &m_entries.back();
+        }
+        if (!e->keys.contains(key))
+            e->keys.append(key);
+        m_hidden_games.erase(std::remove_if(m_hidden_games.begin(), m_hidden_games.end(),
+            [&key](const HiddenGame& h) { return h.key == key; }), m_hidden_games.end());
+        if (!save())
+            return tr("Could not save your collections");
+        Log::info(LOGTAG, LOGMSG("Hidden game `%1` shown again in `%2`").arg(key, coll_name));
+    }
+    emit hiddenGamesChanged();
+    return {};
 }
 
 } // namespace deckos

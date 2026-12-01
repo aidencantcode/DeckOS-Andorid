@@ -221,7 +221,7 @@ FocusScope {
                     height: parent.height
                     radius: height / 2
                     width: parent.width * Math.max(0.04, guard.ingame ? guard.ingame.busyProgress : 0)
-                    color: "#1A9FFF"
+                    color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                     Behavior on width { NumberAnimation { duration: 120 } }
                 }
                 Rectangle { // a glint running along it: something is happening

@@ -150,6 +150,34 @@ property bool highContrastBottomBar: api.memory.has("highContrastBottomBar") ? a
 
     property bool roundedCovers: api.memory.has("roundedCovers") ? api.memory.get("roundedCovers") : false
     onRoundedCoversChanged: api.memory.set("roundedCovers", roundedCovers)
+
+    // DECKOS 0.2.0: Customization › Background - the interface's background as a picture, GIF or video
+    // file ("" = Steam's plain dark), how much it is dimmed, and the accent colour (buttons, highlights):
+    // 0 Steam blue, 1 taken from the background, 2 picked by hand
+    property string backgroundFile: api.memory.has("backgroundFile") ? api.memory.get("backgroundFile") : ""
+    onBackgroundFileChanged: { api.memory.set("backgroundFile", backgroundFile); Qt.callLater(updateAutoAccent) }
+    property real backgroundDim: api.memory.has("backgroundDim") ? api.memory.get("backgroundDim") : 0.5
+    onBackgroundDimChanged: api.memory.set("backgroundDim", backgroundDim)
+    property int accentMode: api.memory.has("accentMode") ? api.memory.get("accentMode") : 0
+    onAccentModeChanged: { api.memory.set("accentMode", accentMode); Qt.callLater(updateAutoAccent) }
+    property string accentManual: api.memory.has("accentManual") ? api.memory.get("accentManual") : "#1a9fff"
+    onAccentManualChanged: api.memory.set("accentManual", accentManual)
+    property string accentAuto: api.memory.has("accentAuto") ? api.memory.get("accentAuto") : "#1a9fff"
+    onAccentAutoChanged: api.memory.set("accentAuto", accentAuto)
+    readonly property color accent: accentMode === 1 && backgroundFile !== "" ? accentAuto
+                                  : accentMode === 2 ? accentManual : "#1a9fff"
+    readonly property bool backgroundIsVideo: /\.(mp4|webm|mkv|mov|m4v|3gp)$/i.test(backgroundFile)
+    readonly property bool hasCustomBackground: backgroundFile !== ""
+    // Home's game row: 0 Steam's row, 1 carousel (the selection stays in the middle, wide tiles)
+    property int homeLayout: api.memory.has("homeLayout") ? api.memory.get("homeLayout") : 0
+    onHomeLayoutChanged: api.memory.set("homeLayout", homeLayout)
+
+    function updateAutoAccent() {
+        if (accentMode !== 1 || backgroundFile === "" || typeof deckos === "undefined" || !deckos) return
+        if (backgroundIsVideo) { videoAccentGrab.start(); return }
+        var c = deckos.media.accentFrom(backgroundFile)
+        if (c !== "") accentAuto = c
+    }
     
     // DECKOS: game page trailer: 0 off, 1 muted, 2 with sound; seconds before it fades in
     property int trailerMode: api.memory.has("trailerMode") ? api.memory.get("trailerMode") : 1
@@ -386,6 +414,62 @@ Rectangle {
     anchors.fill: parent
     color: "#0F1318" // Тот самый цвет темы
     z: -100 // Всегда сзади всех
+
+    // DECKOS 0.2.0: the user's background (Customization › Background), dimmed
+    Image {
+        anchors.fill: parent
+        visible: root.hasCustomBackground && !root.backgroundIsVideo && !/\.gif$/i.test(root.backgroundFile)
+        source: visible ? root.backgroundFile : ""
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        sourceSize.width: 1920
+        sourceSize.height: 1080
+    }
+    AnimatedImage {
+        anchors.fill: parent
+        visible: root.hasCustomBackground && /\.gif$/i.test(root.backgroundFile)
+        source: visible ? root.backgroundFile : ""
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        playing: visible && Qt.application.state === Qt.ApplicationActive
+    }
+    Video {
+        id: backgroundVideo
+        anchors.fill: parent
+        visible: root.hasCustomBackground && root.backgroundIsVideo
+        source: visible ? root.backgroundFile : ""
+        fillMode: VideoOutput.PreserveAspectCrop
+        autoPlay: true
+        muted: true
+        loops: MediaPlayer.Infinite
+        onVisibleChanged: if (!visible) stop()
+        Connections {
+            target: Qt.application
+            function onStateChanged() {
+                if (!backgroundVideo.visible) return
+                if (Qt.application.state === Qt.ApplicationActive) backgroundVideo.play(); else backgroundVideo.pause()
+            }
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        visible: root.hasCustomBackground
+        color: "black"
+        opacity: root.backgroundDim
+    }
+}
+
+// DECKOS 0.2.0: the accent of a video background: a frame a few seconds in, saved and read like a picture
+Timer {
+    id: videoAccentGrab
+    interval: 3000
+    onTriggered: {
+        if (!backgroundVideo.visible || typeof deckos === "undefined" || !deckos) return
+        backgroundVideo.grabToImage(function (result) {
+            var c = deckos.media.accentFromImage(result.image)
+            if (c !== "") root.accentAuto = c
+        }, Qt.size(160, 90))
+    }
 }
 
 // DECKOS: the page host. StMini had one Loader that destroyed and rebuilt the page on every navigation.
@@ -828,7 +912,7 @@ FocusScope {
                     width: addText.implicitWidth + welcome.height * 0.06
                     height: welcome.height * 0.075
                     radius: 4
-                    color: "#1a9fff"
+                    color: root.accent
                     Text { id: addText; anchors.centerIn: parent; text: "Ⓐ  Add your ROM folder"; color: "white"; font.family: bold.name; font.pixelSize: welcome.height * 0.03 }
                     MouseArea { anchors.fill: parent; onClicked: welcome.close(true) }
                 }
@@ -953,7 +1037,7 @@ FocusScope {
                 spacing: folderSetup.height * 0.02
                 Repeater {
                     model: [
-                        { text: "Ⓐ  Create a folder", color: "#1a9fff", act: "create" },
+                        { text: "Ⓐ  Create a folder", color: root.accent, act: "create" },
                         { text: "Ⓧ  Choose a folder", color: "#3d4450", act: "choose" },
                         { text: "Ⓑ  Later", color: "#3d4450", act: "later" }
                     ]

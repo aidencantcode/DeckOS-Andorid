@@ -511,7 +511,7 @@ FocusScope {
                         leftMargin: 60
                         verticalCenter: parent.verticalCenter
                     }
-                    color: isLaunching ? "#1A9EFF" : (zone2.currentButtonIndex === 0 && zone2.focus) ? (theme.currentGame && theme.currentGame.extra && theme.currentGame.extra["missing"] !== undefined ? "#1A9EFF" : "#54B63D") : "#20FEFEFE"
+                    color: isLaunching ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : (zone2.currentButtonIndex === 0 && zone2.focus) ? (theme.currentGame && theme.currentGame.extra && theme.currentGame.extra["missing"] !== undefined ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "#54B63D") : "#20FEFEFE"
 
                     Row {
                         anchors.left: parent.left
@@ -730,7 +730,7 @@ FocusScope {
                         verticalCenter: playButton.verticalCenter
                     }
                     readonly property bool selected: zone2.currentButtonIndex === zone2.stopIdx && zone2.focus
-                    color: selected ? "#1A9EFF" : "#551A9EFF"
+                    color: selected ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "#551A9EFF"
                     Behavior on color { ColorAnimation { duration: 150 } }
 
                     Row {
@@ -2621,7 +2621,7 @@ FocusScope {
                                 bottom: parent.bottom
                             }
                             width: 27
-                            color: "#1A9EFF"
+                            color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
                             radius: 40
                         }
                     }
