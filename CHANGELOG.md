@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.3 — 2026-12-22
 **A boot animation you can skip, a controller shortcut that keeps working, and underclocking taken out.**
 - **Boot animation:** any button or a tap skips it. The picture and sound fade out into DeckOS, also when it plays to the end.
 - **Controller shortcut (Quick Access over games):**
