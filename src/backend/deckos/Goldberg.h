@@ -93,6 +93,10 @@ QVector<Achievement> achievements(const QString& root, quint32 appid);
 /// Steam's GetSchemaForGame answer -> GoldBerg's achievements.json, and the image URLs it needs
 /// (file name -> URL)
 QByteArray definitions_from_schema(const QByteArray& schema_json, QHash<QString, QString>* images);
+/// DECKOS: the same from Steam's public achievements page (steamcommunity.com/stats/<appid>/achievements/),
+/// which embeds the full list (api_name, name, description, hidden, icons) - no Web API key needed.
+/// "" when the page has none (no public stats, e.g. Spacewar)
+QByteArray definitions_from_community_page(const QByteArray& html, quint32 appid, QHash<QString, QString>* images);
 
 } // namespace goldberg
 
@@ -161,6 +165,8 @@ public:
 
     /// for InGame: the running game's unlock files and list, for the in-game popup ({} = none)
     QVariantMap sessionInfo(QObject* game);
+    /// DECKOS: the Steam / Windows game's own folder (where its .exe is), linked or found by name; "" if none
+    QString gameFolder(QObject* game);
     /// the game's folder key (GameOverrides::keyFor)
     static QString keyOf(const model::Game&);
 
@@ -217,6 +223,9 @@ private:
     /// runs `then(ok)` once that variant's build is there (downloads it first if needed)
     void ensureBuild(const QString& variant, std::function<void(bool)> then);
     void fetchSchema(quint32 appid, std::function<void(QByteArray, QHash<QString, QByteArray>)> then);
+    /// downloads the list's icons (a few at a time), then `then(list, images)`
+    void fetchIcons(const QByteArray& list, const QHash<QString, QString>& image_urls,
+                    std::function<void(QByteArray, QHash<QString, QByteArray>)> then);
     void runInstall(const QString& key, QPointer<QObject> game, const QString& folder, quint32 appid,
                     const QString& variant, bool definitions_only, std::function<void(bool)> done);
     void enqueue(std::function<void()> job);

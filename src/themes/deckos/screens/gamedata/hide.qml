@@ -44,12 +44,16 @@ DeckSettingsPage {
             return r
         }
         var paths = i.paths || []
+        var folders = i.folders || []
+        var files = i.files || []
         var what = isApp ? "Uninstall " + (game ? game.title : "the app")
-                         : (paths.length === 1 ? "Delete the game's file" : "Delete the game's " + paths.length + " files")
+                 : folders.length > 0 ? (files.length > 0 ? "Delete the game's folder and files" : "Delete the game's folder")
+                 : (files.length === 1 ? "Delete the game's file" : "Delete the game's " + files.length + " files")
         r.push({ type: "button", danger: true,
                  label: confirming ? "Press A again to " + (isApp ? "uninstall" : "delete") + " - it can't be undone" : what,
                  desc: isApp ? "Android asks you to confirm: the app and its data go away (" + i.package + ")"
-                             : paths.join("  ·  "),
+                             : "Gone from your storage for good: " + (folders.length > 0 ? "the whole folder and everything listed below"
+                                                                                           : "everything listed below"),
                  activate: function () {
                      if (!hidePage.confirming) { hidePage.confirming = true; return }
                      hidePage.confirming = false
@@ -60,6 +64,13 @@ DeckSettingsPage {
                  } })
         if (confirming)
             r.push({ type: "button", label: "Cancel", activate: function () { hidePage.confirming = false } })
+        if (!isApp) {
+            r.push({ type: "section", label: "What goes" })
+            for (var k = 0; k < folders.length; k++)
+                r.push({ type: "info", label: folders[k], desc: "Folder, with everything in it" })
+            for (var m = 0; m < files.length; m++)
+                r.push({ type: "info", label: files[m] })
+        }
         return r
     }
 

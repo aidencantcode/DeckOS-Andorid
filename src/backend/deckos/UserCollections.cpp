@@ -395,6 +395,7 @@ void UserCollections::apply(std::vector<model::Collection*>& collections, std::v
                 names << c->name();
             }
             m_coll_hidden_games.push_back({ GameOverrides::keyFor(*game), game->title(), names.join(QStringLiteral(", ")) });
+            m_coll_hidden_objects.emplace_back(game);
             if (m_api) {
                 game->moveToThread(m_api->thread());
                 game->setParent(m_api);
@@ -411,6 +412,17 @@ void UserCollections::apply(std::vector<model::Collection*>& collections, std::v
         Log::info(LOGTAG, LOGMSG("Your collections: %1, %2 games put in them, %3 renamed, %4 hidden")
             .arg(m_entries.size()).arg(added).arg(m_renames.size()).arg(m_hidden.size()));
     }
+}
+
+void UserCollections::dropHidden()
+{
+    // forgotten, not deleted: like the library's own objects after a reload, a page may still hold one
+    // (they stay parented to the api object). Showing one again during the reload would have put this
+    // old generation's collection into the new library.
+    const QMutexLocker lock(&m_lock);
+    m_hidden.clear();
+    m_coll_hidden_objects.clear();
+    // (m_coll_hidden_games, the list Hidden apps shows, stays until the next apply)
 }
 
 QVariantList UserCollections::allCollections() const

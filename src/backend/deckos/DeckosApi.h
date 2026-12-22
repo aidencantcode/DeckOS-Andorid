@@ -87,6 +87,8 @@ public:
     /// Reloads the library: from the game index cache if no game folder or metadata file changed
     /// (seconds), otherwise a full scan. Settings > Library > "Reload all games" forces a full scan.
     Q_INVOKABLE void refreshLibrary();
+    /// PC test hook: true the first time only (the theme is rebuilt at every library reload)
+    Q_INVOKABLE bool testHookTake();
 
     /// DECKOS: Properties › Delete / Hide. What deleting the game means: { kind: "app" (an Android app:
     /// uninstalled), "files" (its ROM files / game folder are deleted) or "none", package, paths: [...] }
@@ -130,6 +132,10 @@ signals:
     void libraryRefreshRequested();
 
 private:
+    /// Delete never removes these folders or one holding them
+    QStringList deleteProtectedDirs() const;
+
+    model::ApiObject* const m_api;
     Scraper* const m_scraper;
     RomLibrary* const m_library;
     RaMatcher* const m_ra;

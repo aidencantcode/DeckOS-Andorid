@@ -1,0 +1,162 @@
+// DeckOS - GameFiles.h
+
+#include "GameFiles.h"
+
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSet>
+#include <QTextStream>
+
+
+namespace {
+QStringList read_lines(const QString& path)
+{
+    QFile f(path);
+    if (f.size() > 1024 * 1024 || !f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    QStringList out;
+    QTextStream in(&f);
+    while (!in.atEnd())
+        out << in.readLine().trimmed();
+    return out;
+}
+
+/// a file named in a sheet, next to it (case-insensitive fallback for files copied from Windows)
+QString sibling(const QString& sheet, QString name)
+{
+    name = name.trimmed();
+    if (name.size() >= 2 && name.startsWith(QLatin1Char('"')) && name.endsWith(QLatin1Char('"')))
+        name = name.mid(1, name.size() - 2);
+    name.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (name.isEmpty())
+        return QString();
+    const QDir dir = QFileInfo(sheet).absoluteDir();
+    const QString direct = QDir::cleanPath(QFileInfo(name).isAbsolute() ? name : dir.filePath(name));
+    if (QFileInfo(direct).isFile())
+        return direct;
+    // only the file name, any case
+    const QString base = QFileInfo(name).fileName();
+    for (const QFileInfo& fi : QFileInfo(direct).absoluteDir().entryInfoList(QDir::Files)) {
+        if (fi.fileName().compare(base, Qt::CaseInsensitive) == 0)
+            return fi.absoluteFilePath();
+    }
+    return QString();
+}
+
+void collect(const QString& path, QStringList& out, QSet<QString>& seen, int depth)
+{
+    const QFileInfo fi(path);
+    const QString abs = QDir::cleanPath(fi.absoluteFilePath());
+    if (!fi.isFile() || seen.contains(abs) || depth > 3)
+        return;
+    seen.insert(abs);
+    out << abs;
+
+    const QString ext = fi.suffix().toLower();
+    if (ext == QLatin1String("cue")) {
+        static const QRegularExpression file_line(QStringLiteral("^FILE\\s+(\"[^\"]+\"|\\S+)"), QRegularExpression::CaseInsensitiveOption);
+        for (const QString& line : read_lines(abs)) {
+            const QRegularExpressionMatch m = file_line.match(line);
+            if (m.hasMatch())
+                collect(sibling(abs, m.captured(1)), out, seen, depth + 1);
+        }
+    } else if (ext == QLatin1String("gdi")) {
+        // "1 0 4 2352 track01.bin 0" (the name may be quoted and hold spaces)
+        static const QRegularExpression track(QStringLiteral("^\\d+\\s+\\d+\\s+\\d+\\s+\\d+\\s+(\"[^\"]+\"|\\S+)"));
+        for (const QString& line : read_lines(abs)) {
+            const QRegularExpressionMatch m = track.match(line);
+            if (m.hasMatch())
+                collect(sibling(abs, m.captured(1)), out, seen, depth + 1);
+        }
+    } else if (ext == QLatin1String("m3u") || ext == QLatin1String("m3u8")) {
+        for (const QString& line : read_lines(abs)) {
+            if (!line.isEmpty() && !line.startsWith(QLatin1Char('#')))
+                collect(sibling(abs, line), out, seen, depth + 1);
+        }
+    } else if (ext == QLatin1String("ccd")) {
+        for (const char* other : { "img", "sub", "cue" })
+            collect(sibling(abs, fi.completeBaseName() + QLatin1Char('.') + QLatin1String(other)), out, seen, depth + 1);
+    } else if (ext == QLatin1String("mds")) {
+        collect(sibling(abs, fi.completeBaseName() + QStringLiteral(".mdf")), out, seen, depth + 1);
+    }
+}
+
+QString clean(const QString& p)
+{
+    return QDir::cleanPath(QDir::fromNativeSeparators(p));
+}
+} // namespace
+
+
+namespace deckos {
+namespace gamefiles {
+
+QStringList related(const QString& path)
+{
+    QStringList out;
+    QSet<QString> seen;
+    collect(path, out, seen, 0);
+    return out;
+}
+
+QStringList common_protected()
+{
+    QStringList roots { QDir::homePath(), QStringLiteral("/storage/emulated/0"), QStringLiteral("/sdcard") };
+    QStringList out = roots;
+    for (const QString& r : roots) {
+        for (const char* sub : { "Download", "Downloads", "Documents", "Desktop", "Pictures", "Movies", "Music",
+                                 "Videos", "DCIM", "Android", "AppData", "Games", "Steam", "ROMs", "roms" })
+            out << r + QLatin1Char('/') + QLatin1String(sub);
+    }
+    return out;
+}
+
+bool is_protected(const QString& dir, const QStringList& protected_dirs)
+{
+    const QString d = clean(dir);
+    // "C:/Games/Hades" is fine, "C:/Games" is not; "/storage/1234-ABCD/Game" is, "/storage/1234-ABCD" is not
+    const bool drive = d.size() >= 2 && d.at(1) == QLatin1Char(':');
+    const int segments = d.split(QLatin1Char('/'), Qt::SkipEmptyParts).size() - (drive ? 1 : 0);
+    if (d.isEmpty() || segments < (drive ? 2 : 3))
+        return true;
+    for (const QString& p : protected_dirs + common_protected()) {
+        const QString c = clean(p);
+        if (c.isEmpty() || c == QLatin1String("-"))
+            continue;
+        if (c.compare(d, Qt::CaseInsensitive) == 0 || c.startsWith(d + QLatin1Char('/'), Qt::CaseInsensitive))
+            return true;
+    }
+    return false;
+}
+
+QString own_folder(const QStringList& files, const QStringList& protected_dirs)
+{
+    if (files.isEmpty())
+        return QString();
+    const QString dir = clean(QFileInfo(files.first()).absolutePath());
+    if (is_protected(dir, protected_dirs))
+        return QString();
+    QSet<QString> mine;
+    for (const QString& f : files) {
+        const QString c = clean(QFileInfo(f).absoluteFilePath());
+        if (!c.startsWith(dir + QLatin1Char('/')))
+            return QString(); // the game spreads over several folders: leave them
+        mine.insert(c);
+    }
+    // anything else in there (another game, a save, a readme someone wants): not the game's own
+    QDirIterator it(dir, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    static const QStringList clutter { QStringLiteral("thumbs.db"), QStringLiteral("desktop.ini"),
+        QStringLiteral(".ds_store"), QStringLiteral(".nomedia") };
+    while (it.hasNext()) {
+        const QString f = clean(it.next());
+        if (!mine.contains(f) && !clutter.contains(it.fileName().toLower()))
+            return QString();
+    }
+    return dir;
+}
+
+} // namespace gamefiles
+} // namespace deckos

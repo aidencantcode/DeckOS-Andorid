@@ -103,11 +103,10 @@ DeckSettingsPage {
             r.push({ type: "info", label: "Achievements",
                      value: i.total > 0 ? i.earned + " / " + i.total : "",
                      desc: i.total > 0 ? "In the game's ACHIEVEMENTS tab; a popup shows as you earn one"
-                           : (i.keySet ? "No list yet: get it from Steam below"
-                                       : "No list yet: add a Steam Web API key in Settings › GoldBerg, then get it below") })
+                           : "No list yet: check the app id, then get it from Steam below" })
             r.push({ type: "button", label: "Get the achievement list from Steam",
-                     desc: i.definitionsInGame && i.total > 0 ? "Replaces DeckOS's copy (the game's own list stays)" : "Names, descriptions and icons, with your Steam Web API key",
-                     enabled: function () { return !busy && !!i.keySet },
+                     desc: i.definitionsInGame && i.total > 0 ? "Replaces DeckOS's copy (the game's own list stays)" : "Names, descriptions and icons from Steam's public page (or your Steam Web API key, if set)",
+                     enabled: function () { return !busy },
                      activate: function () { gbGame.message = ""; gbGame.gb.refreshDefinitions(gbGame.game) } })
             if (i.variant !== "legacy")
                 r.push({ type: "button", label: "Switch to the original GoldBerg (legacy)", desc: "If the game doesn't start with this one",

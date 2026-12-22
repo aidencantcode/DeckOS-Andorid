@@ -11,6 +11,8 @@ target_sources(pegasus-backend PRIVATE
     DeviceDownloads.h
     Feeds.cpp
     Feeds.h
+    GameFiles.cpp
+    GameFiles.h
     GameOverrides.cpp
     GameOverrides.h
     Goldberg.cpp

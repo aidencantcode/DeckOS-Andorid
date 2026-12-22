@@ -10,6 +10,7 @@ HEADERS += \
     $$PWD/DeckosApi.h \
     $$PWD/DeviceDownloads.h \
     $$PWD/Feeds.h \
+    $$PWD/GameFiles.h \
     $$PWD/GameOverrides.h \
     $$PWD/Goldberg.h \
     $$PWD/ImageCache.h \
@@ -34,6 +35,7 @@ SOURCES += \
     $$PWD/DeckosApi.cpp \
     $$PWD/DeviceDownloads.cpp \
     $$PWD/Feeds.cpp \
+    $$PWD/GameFiles.cpp \
     $$PWD/GameOverrides.cpp \
     $$PWD/Goldberg.cpp \
     $$PWD/ImageCache.cpp \

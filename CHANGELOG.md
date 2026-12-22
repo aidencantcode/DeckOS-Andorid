@@ -3,6 +3,22 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**Fixes: collections that went missing, GoldBerg achievements that never unlocked, and a Delete that really deletes.**
+- **Collections missing until a restart: fixed.** Two bugs caused it:
+  - The library was filled from the scan's background thread while the interface could still be reading it.
+  - A reload asked for during another one (hiding a game, deleting one, a ROM rescan finishing) started a second scan alongside the first.
+  - Now the library is always filled on the interface's thread, and extra reloads wait their turn and run once.
+- **GoldBerg:**
+  - Achievements unlock without a Steam Web API key now. GoldBerg only records achievements that are on its list, and that list used to need a key. DeckOS now reads it, with names, descriptions and icons, from the game's public Steam achievements page. The key is optional; it also covers games with no public page.
+  - Properties › GoldBerg › "Get the achievement list" works without a key.
+  - Tested on PC from start to finish with the real gbe_fork and a small test game: install, unlock, Achievements tab (1/49), Remove, reinstall.
+- **Properties › Delete / Hide › Delete:**
+  - **Disc games:** deletes a game's companion files too: a .cue's .bin tracks, an .m3u's discs (and their tracks), a .gdi's tracks, a .ccd's .img/.sub, an .mds's .mdf.
+  - **Game folders:** a game in a folder of its own (a multi-disc game, for example) goes with the whole folder. A folder that holds anything else is left alone.
+  - **Steam / Windows games:** the game's own folder (where its .exe is) goes with its shortcut.
+  - The page lists everything that will go under "What goes".
+  - The game leaves the library at once and doesn't come back on the next reload.
+  - Never touched: ROM and system folders, any folder that holds one, GoldBerg's games folder, home, Downloads, Documents, Pictures, the phone's storage root, and short paths.
 
 ## 0.2.0 — 2026-12-01
 **Phase 2 begins: customization. Hidden collections now hide their games too.**

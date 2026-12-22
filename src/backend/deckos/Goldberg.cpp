@@ -680,6 +680,89 @@ QByteArray definitions_from_schema(const QByteArray& schema_json, QHash<QString,
     return QJsonDocument(out).toJson(QJsonDocument::Indented);
 }
 
+namespace {
+/// a JSON string literal starting at `from` (the opening quote) -> its text; "" if it doesn't parse
+QString json_string_at(const QByteArray& text, int from)
+{
+    if (from < 0 || from >= text.size() || text.at(from) != '"')
+        return QString();
+    int i = from + 1;
+    while (i < text.size()) {
+        if (text.at(i) == '\\') { i += 2; continue; }
+        if (text.at(i) == '"') break;
+        i++;
+    }
+    if (i >= text.size())
+        return QString();
+    const QByteArray wrapped = '[' + text.mid(from, i - from + 1) + ']';
+    return QJsonDocument::fromJson(wrapped).array().at(0).toString();
+}
+
+/// every object with an "api_name" anywhere under `v`
+void collect_achievements(const QJsonValue& v, QJsonArray& out, QSet<QString>& seen)
+{
+    if (v.isArray()) {
+        for (const QJsonValue& x : v.toArray())
+            collect_achievements(x, out, seen);
+    } else if (v.isObject()) {
+        const QJsonObject o = v.toObject();
+        const QString api = o.value(QStringLiteral("api_name")).toString();
+        if (!api.isEmpty()) {
+            if (!seen.contains(api)) {
+                seen.insert(api);
+                out.append(o);
+            }
+            return;
+        }
+        for (auto it = o.begin(); it != o.end(); ++it)
+            collect_achievements(it.value(), out, seen);
+    }
+}
+} // namespace
+
+QByteArray definitions_from_community_page(const QByteArray& html, quint32 appid, QHash<QString, QString>* images)
+{
+    // the page's render context holds the query cache as a JSON string: "queryData":"{...}"
+    QJsonArray found;
+    QSet<QString> seen;
+    int at = 0;
+    while ((at = html.indexOf("\"queryData\":", at)) >= 0) {
+        at += 12;
+        const QString inner = json_string_at(html, at);
+        if (!inner.isEmpty())
+            collect_achievements(QJsonDocument::fromJson(inner.toUtf8()).object(), found, seen);
+    }
+    if (found.isEmpty())
+        return QByteArray();
+    // icons: <MEDIA_CDN_COMMUNITY_URL>images/apps/<appid>/<file>
+    QString cdn = QStringLiteral("https://shared.fastly.steamstatic.com/community_assets/");
+    const int c = html.indexOf("\"MEDIA_CDN_COMMUNITY_URL\":");
+    if (c >= 0) {
+        const QString page_cdn = json_string_at(html, c + 26);
+        if (page_cdn.startsWith(QLatin1String("https://")))
+            cdn = page_cdn.endsWith(QLatin1Char('/')) ? page_cdn : page_cdn + QLatin1Char('/');
+    }
+    const QString base = cdn + QStringLiteral("images/apps/") + QString::number(appid) + QLatin1Char('/');
+    const auto icon_url = [&base](const QString& file) {
+        return file.isEmpty() ? QString() : (file.startsWith(QLatin1String("http")) ? file : base + file);
+    };
+    QJsonArray schema;
+    for (const QJsonValue& v : found) {
+        const QJsonObject a = v.toObject();
+        schema.append(QJsonObject {
+            { QStringLiteral("name"), a.value(QStringLiteral("api_name")).toString() },
+            { QStringLiteral("displayName"), a.value(QStringLiteral("name")).toString() },
+            { QStringLiteral("description"), a.value(QStringLiteral("description")).toString() },
+            { QStringLiteral("hidden"), json_true(a.value(QStringLiteral("hidden"))) ? 1 : 0 },
+            { QStringLiteral("icon"), icon_url(a.value(QStringLiteral("icon_achieved")).toString()) },
+            { QStringLiteral("icongray"), icon_url(a.value(QStringLiteral("icon_unachieved")).toString()) },
+        });
+    }
+    const QJsonObject wrapper { { QStringLiteral("game"), QJsonObject { { QStringLiteral("availableGameStats"),
+                                 QJsonObject { { QStringLiteral("achievements"), schema } } } } } };
+    return definitions_from_schema(QJsonDocument(wrapper).toJson(QJsonDocument::Compact), images);
+}
+
 } // namespace goldberg
 
 
@@ -898,6 +981,16 @@ QString Goldberg::folderFor(const model::Game& game, quint32* appid, QString* ap
     return entry.folder;
 }
 
+QString Goldberg::gameFolder(QObject* game_obj)
+{
+    auto* game = qobject_cast<model::Game*>(game_obj);
+    if (!game || !isSteamGame(game))
+        return QString();
+    autoLink(*game);
+    const QString folder = folderFor(*game, nullptr, nullptr);
+    return QFileInfo(folder).isDir() ? QDir::cleanPath(folder) : QString();
+}
+
 QVariantMap Goldberg::gameInfo(QObject* game_obj)
 {
     QVariantMap out;
@@ -1089,7 +1182,7 @@ QVariantMap Goldberg::achievements(QObject* game_obj)
     const QVector<goldberg::Achievement> list = goldberg::achievements(folder, appid);
     if (list.isEmpty()) {
         out.insert(QStringLiteral("note"), installed
-            ? tr("GoldBerg is in, but the game has no achievement list yet: add your Steam Web API key in Settings › GoldBerg, then Properties › GoldBerg › Get the achievement list.")
+            ? tr("GoldBerg is in, but the game has no achievement list yet: check its Steam app id, then Properties › GoldBerg › Get the achievement list.")
             : tr("Install GoldBerg in the game's Properties › GoldBerg to earn its Steam achievements offline."));
         return out;
     }
@@ -1199,10 +1292,6 @@ void Goldberg::refreshDefinitions(QObject* game_obj)
         emit finished(game, false, tr("Install GoldBerg first."));
         return;
     }
-    if (m_steam_key.isEmpty()) {
-        emit finished(game, false, tr("Add your Steam Web API key in Settings › GoldBerg first."));
-        return;
-    }
     const QString variant = m.value(QStringLiteral("variant")).toString();
     const QString key = keyOf(*game);
     QPointer<QObject> guard(game);
@@ -1267,7 +1356,7 @@ void Goldberg::runInstall(const QString& key, QPointer<QObject> game, const QStr
             int total = 0;
             for (const goldberg::Achievement& a : goldberg::achievements(folder, appid)) { Q_UNUSED(a); total++; }
             finish(true, total > 0 ? tr("GoldBerg is in, with %1 achievements. Play the game to earn them.").arg(total)
-                                   : tr("GoldBerg is in, but there's no achievement list yet: add your Steam Web API key in Settings › GoldBerg, then Get the achievement list."));
+                                   : tr("GoldBerg is in, but Steam has no public achievement list for app %1. Check the app id, or add your Steam Web API key in Settings › GoldBerg and Get the achievement list.").arg(appid));
         });
         watcher->setFuture(QtConcurrent::run([folder, o]() {
             QString why;
@@ -1292,7 +1381,7 @@ void Goldberg::runInstall(const QString& key, QPointer<QObject> game, const QStr
                     own_list = false; // DeckOS wrote it: Steam's again
             }
         }
-        if ((!own_list || force_list) && !m_steam_key.isEmpty())
+        if (!own_list || force_list)
             fetchSchema(appid, file_work);
         else
             file_work(QByteArray(), QHash<QString, QByteArray>());
@@ -1525,6 +1614,28 @@ void Goldberg::ensureBuild(const QString& variant, std::function<void(bool)> the
 void Goldberg::fetchSchema(quint32 appid, std::function<void(QByteArray, QHash<QString, QByteArray>)> then)
 {
     setBusy(true, tr("Getting the achievement list from Steam…"));
+    // DECKOS 0.2.1: with the owner's Web API key: GetSchemaForGame; without one, or when that fails:
+    // Steam's public achievements page, which embeds the same list (no key needed)
+    const auto from_page = [this, appid, then]() {
+        const QString url = QStringLiteral("https://steamcommunity.com/stats/%1/achievements/?l=english").arg(appid);
+        QNetworkReply* reply = m_net->get(make_request(url, 20000));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, appid, then]() {
+            reply->deleteLater();
+            QHash<QString, QString> image_urls;
+            const QByteArray list = reply->error() == QNetworkReply::NoError
+                ? goldberg::definitions_from_community_page(reply->readAll(), appid, &image_urls) : QByteArray();
+            if (list.isEmpty())
+                Log::warning(LOGTAG, LOGMSG("No public achievement list on Steam for app %1 (HTTP %2)")
+                    .arg(appid).arg(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()));
+            else
+                Log::info(LOGTAG, LOGMSG("Achievement list for app %1 from Steam's public page").arg(appid));
+            fetchIcons(list, image_urls, then);
+        });
+    };
+    if (m_steam_key.isEmpty()) {
+        from_page();
+        return;
+    }
     QUrl url(QStringLiteral("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/"));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("key"), m_steam_key);
@@ -1532,7 +1643,7 @@ void Goldberg::fetchSchema(quint32 appid, std::function<void(QByteArray, QHash<Q
     query.addQueryItem(QStringLiteral("l"), QStringLiteral("english"));
     url.setQuery(query);
     QNetworkReply* reply = m_net->get(make_request(url.toString(), 20000));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, appid, then]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, appid, then, from_page]() {
         reply->deleteLater();
         const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         QHash<QString, QString> image_urls;
@@ -1540,11 +1651,19 @@ void Goldberg::fetchSchema(quint32 appid, std::function<void(QByteArray, QHash<Q
             ? goldberg::definitions_from_schema(reply->readAll(), &image_urls) : QByteArray();
         if (list.isEmpty()) {
             // (the URL holds the key: never logged)
-            Log::warning(LOGTAG, LOGMSG("No achievement list from Steam for app %1 (HTTP %2)").arg(appid).arg(http));
-            then(QByteArray(), QHash<QString, QByteArray>());
+            Log::warning(LOGTAG, LOGMSG("No achievement list from Steam's Web API for app %1 (HTTP %2), trying the public page").arg(appid).arg(http));
+            from_page();
             return;
         }
-        if (image_urls.isEmpty()) {
+        fetchIcons(list, image_urls, then);
+    });
+}
+
+void Goldberg::fetchIcons(const QByteArray& list, const QHash<QString, QString>& image_urls,
+                          std::function<void(QByteArray, QHash<QString, QByteArray>)> then)
+{
+    {
+        if (list.isEmpty() || image_urls.isEmpty()) {
             then(list, QHash<QString, QByteArray>());
             return;
         }
@@ -1577,7 +1696,7 @@ void Goldberg::fetchSchema(quint32 appid, std::function<void(QByteArray, QHash<Q
             }
         };
         (*next)();
-    });
+    }
 }
 
 void Goldberg::findAppId(QObject* game_obj)

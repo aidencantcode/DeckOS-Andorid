@@ -22,8 +22,11 @@
 #include "Log.h"
 #include "Provider.h"
 #include "SearchContext.h"
+#include "model/gaming/Collection.h"
+#include "model/gaming/Game.h"
 
 #include <QtConcurrent/QtConcurrent>
+#include <QThread>
 
 using ProviderPtr = providers::Provider*;
 
@@ -52,13 +55,27 @@ ProviderManager::ProviderManager(QObject* parent)
 
 void ProviderManager::run(const bool force_refresh)
 {
-    Q_ASSERT(!m_future.isRunning());
+    // DECKOS: Backend queues a reload asked for during a scan; this one is never started twice
+    if (m_future.isRunning()) {
+        Log::warning(LOGMSG("A library scan is already running, the new one is skipped"));
+        return;
+    }
 
     m_found_games.clear();
     m_found_collections.clear();
 
     m_future = QtConcurrent::run([this, force_refresh]{
         emit scanStarted();
+
+        // DECKOS: the results go to the UI thread from here (an object can only be pushed to another
+        // thread from its own); Backend takes them there, after scanFinished (queued)
+        QThread* const ui_thread = thread();
+        const auto hand_over = [this, ui_thread]{
+            for (model::Game* const game : m_found_games)
+                game->moveToThread(ui_thread);
+            for (model::Collection* const coll : m_found_collections)
+                coll->moveToThread(ui_thread);
+        };
 
         providers::SearchContext sctx;
         sctx.enable_network();
@@ -89,6 +106,7 @@ void ProviderManager::run(const bool force_refresh)
             m_current_progress = 1.f;
             m_current_stage = QString();
             emit scanProgressChanged(m_current_progress, m_current_stage);
+            hand_over();
             emit scanFinished();
             return;
         }
@@ -148,6 +166,7 @@ void ProviderManager::run(const bool force_refresh)
 
         Log::info(LOGMSG("Game list post-processing took %1ms").arg(finalize_timer.elapsed()));
         GameDataCache::save(sctx, providers, m_found_collections, m_found_games);
+        hand_over();
         emit scanFinished();
     });
 }

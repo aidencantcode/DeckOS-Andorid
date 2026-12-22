@@ -46,6 +46,9 @@ public:
     /// keep them), `collections` kept sorted
     /// DECKOS: hidden games (Properties › Delete / Hide) are taken out of `games` and every collection here
     void apply(std::vector<model::Collection*>& collections, std::vector<model::Game*>& games);
+    /// DECKOS: the library is about to be cleared for a reload: the hidden collections and the games only
+    /// they held (kept since the last apply) are forgotten - they belong to the old library
+    void dropHidden();
 
     /// DECKOS: hides a game from the whole library (kept in collections.json by its key, with its title and
     /// system to list it in Settings › Library › Hidden apps); the library reloads
@@ -120,6 +123,7 @@ private:
     struct HiddenGame { QString key, title, collection; };
     std::vector<HiddenGame> m_hidden_games;             // saved
     std::vector<HiddenGame> m_coll_hidden_games;        // all their collections hidden, last apply()
+    std::vector<QPointer<model::Game>> m_coll_hidden_objects; // those games, last apply()
     QMap<QString, QString> m_renames;                   // a library collection's own name -> the user's
     std::vector<QPointer<model::Collection>> m_hidden;  // the hidden ones since the last apply()
     QSet<QString> m_library_names;                      // the library's own names (lower case), last apply()

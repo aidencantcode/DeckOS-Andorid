@@ -17,6 +17,8 @@
 #include "MediaLibrary.h"
 #include "Underclock.h"
 #include "UserCollections.h"
+#include "GameFiles.h"
+#include "providers/GameDataCache.h"
 #include "RaMatcher.h"
 #include "RomLibrary.h"
 #include "Scraper.h"
@@ -25,6 +27,7 @@
 #include "model/gaming/Collection.h"
 #include "model/gaming/GameFile.h"
 #include "Paths.h"
+#include "model/Api.h"
 #include "Log.h"
 
 #ifdef Q_OS_ANDROID
@@ -46,6 +49,7 @@ namespace deckos {
 
 DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
     : QObject(parent)
+    , m_api(api)
     , m_scraper(new Scraper(api, this))
     , m_library(new RomLibrary(this))
     , m_ra(new RaMatcher(this))
@@ -232,6 +236,14 @@ void DeckosApi::refreshLibrary()
     emit libraryRefreshRequested();
 }
 
+bool DeckosApi::testHookTake()
+{
+    static bool taken = false;
+    const bool first = !taken;
+    taken = true;
+    return first;
+}
+
 void DeckosApi::onLibraryReady()
 {
     m_stats->invalidate();
@@ -414,6 +426,18 @@ QString app_package(const model::Game& game)
 }
 } // namespace
 
+QStringList DeckosApi::deleteProtectedDirs() const
+{
+    // never a ROM folder itself, or a folder that holds one (nor GoldBerg's games folder)
+    QStringList dirs = m_library->romFolders();
+    for (const QVariant& s : m_library->systemsList()) {
+        dirs += s.toMap().value(QStringLiteral("links")).toStringList();
+        dirs += s.toMap().value(QStringLiteral("folders")).toStringList();
+    }
+    dirs << m_goldberg->gamesFolder() << paths::writableConfigDir();
+    return dirs;
+}
+
 QVariantMap DeckosApi::gameDeleteInfo(QObject* obj) const
 {
     QVariantMap out { { QStringLiteral("kind"), QStringLiteral("none") } };
@@ -426,14 +450,38 @@ QVariantMap DeckosApi::gameDeleteInfo(QObject* obj) const
         out.insert(QStringLiteral("package"), package);
         return out;
     }
-    QStringList paths;
-    for (const model::GameFile* f : game->filesModel()->entries())
-        if (!f->path().isEmpty() && f->fileinfo().exists())
-            paths << f->fileinfo().absoluteFilePath();
-    if (!paths.isEmpty()) {
-        out.insert(QStringLiteral("kind"), QStringLiteral("files"));
-        out.insert(QStringLiteral("paths"), paths);
+    // the game's files and what they need: a .cue's tracks, an .m3u's discs, a .gdi's tracks...
+    QStringList files;
+    for (const model::GameFile* f : game->filesModel()->entries()) {
+        if (f->path().isEmpty() || !f->fileinfo().isFile())
+            continue;
+        for (const QString& p : gamefiles::related(f->fileinfo().absoluteFilePath()))
+            if (!files.contains(p))
+                files << p;
     }
+    const QStringList protected_dirs = deleteProtectedDirs();
+    QStringList folders;
+    // a Steam / Windows game: its own folder (the one with the .exe), next to the shortcut DeckOS lists
+    const QString steam_folder = m_goldberg->gameFolder(game);
+    if (!steam_folder.isEmpty() && !gamefiles::is_protected(steam_folder, protected_dirs)) {
+        folders << steam_folder;
+        files.erase(std::remove_if(files.begin(), files.end(), [&steam_folder](const QString& f) {
+            return f.startsWith(steam_folder + QLatin1Char('/'), Qt::CaseInsensitive);
+        }), files.end());
+    }
+    // a ROM in a folder of its own (a multi-disc game, a PC game folder): the whole folder
+    const QString own = gamefiles::own_folder(files, protected_dirs);
+    if (!own.isEmpty()) {
+        files.clear();
+        if (!folders.contains(own))
+            folders << own;
+    }
+    if (files.isEmpty() && folders.isEmpty())
+        return out;
+    out.insert(QStringLiteral("kind"), QStringLiteral("files"));
+    out.insert(QStringLiteral("paths"), folders + files);
+    out.insert(QStringLiteral("files"), files);
+    out.insert(QStringLiteral("folders"), folders);
     return out;
 }
 
@@ -457,32 +505,45 @@ QString DeckosApi::deleteGame(QObject* obj)
     if (kind != QLatin1String("files"))
         return tr("This game has no files DeckOS can delete");
 
-    // never a ROM folder itself, or a folder that holds one
-    QStringList protected_dirs = m_library->romFolders();
-    for (const QVariant& s : m_library->systemsList()) {
-        protected_dirs += s.toMap().value(QStringLiteral("links")).toStringList();
-        protected_dirs += s.toMap().value(QStringLiteral("folders")).toStringList();
-    }
+    const QStringList protected_dirs = deleteProtectedDirs();
     const QString system = m_library->systemIdForGame(game);
     QStringList failed;
-    for (const QString& path : info.value(QStringLiteral("paths")).toStringList()) {
-        const QFileInfo fi(path);
-        if (fi.isDir()) {
-            const QString clean = QDir::cleanPath(fi.absoluteFilePath());
-            const bool risky = clean.count(QLatin1Char('/')) < 3 || std::any_of(protected_dirs.cbegin(), protected_dirs.cend(),
-                [&clean](const QString& d) { const QString p = QDir::cleanPath(d); return p == clean || p.startsWith(clean + QLatin1Char('/')); });
-            if (risky || !QDir(clean).removeRecursively())
-                failed << fi.fileName();
+    int removed = 0;
+    for (const QString& dir : info.value(QStringLiteral("folders")).toStringList()) {
+        // checked again: never a ROM / system folder, or one that holds one
+        if (gamefiles::is_protected(dir, protected_dirs) || !QDir(dir).removeRecursively()) {
+            failed << QFileInfo(dir).fileName();
+            continue;
         }
-        else if (!QFile::remove(path)) {
-            failed << fi.fileName();
-        }
+        removed++;
+        Log::info(LOGMSG("DeckOS: deleted the folder `%1`").arg(dir));
     }
-    Log::info(LOGMSG("DeckOS: deleted the files of `%1`%2").arg(game->title(), failed.isEmpty() ? QString() : QStringLiteral(" (not all)")));
-    if (!system.isEmpty())
-        m_library->scan({ system });
-    else
+    for (const QString& path : info.value(QStringLiteral("files")).toStringList()) {
+        QFile file(path);
+        if (!file.exists())
+            continue;
+        if (!file.remove()) {
+            // read-only (copied from a disc, or from Windows)
+            file.setPermissions(file.permissions() | QFileDevice::WriteOwner | QFileDevice::WriteUser);
+            if (!file.remove()) {
+                failed << QFileInfo(path).fileName();
+                continue;
+            }
+        }
+        removed++;
+    }
+    Log::info(LOGMSG("DeckOS: deleted %1 file(s) / folder(s) of `%2`%3")
+        .arg(QString::number(removed), game->title(), failed.isEmpty() ? QString() : QStringLiteral(" (not all)")));
+    if (removed > 0) {
+        // gone from the lists now, not after the reload; the cache would bring it back (a deleted file deep in
+        // a folder doesn't change its fingerprint), so the next load reads the folders again
+        m_api->removeGame(game);
+        GameDataCache::clear();
+        GameOverrides::instance().remove(GameOverrides::keyFor(*game));
+        if (!system.isEmpty())
+            m_library->scan({ system });
         emit libraryRefreshRequested();
+    }
     return failed.isEmpty() ? QString() : tr("Couldn't delete: %1").arg(failed.join(QStringLiteral(", ")));
 }
 

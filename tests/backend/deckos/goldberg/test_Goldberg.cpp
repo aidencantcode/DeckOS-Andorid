@@ -83,6 +83,7 @@ private slots:
     void install_legacy();
     void install_existing();
     void schema_to_list();
+    void community_page_to_list();
     void trophy_conf();
     void tropusr_rpcs3();
     void tropusr_vita3k();
@@ -375,6 +376,34 @@ void test_Goldberg::schema_to_list()
     QCOMPARE(a.value("icon_gray").toString(), QString("def.jpg"));
     QCOMPARE(images.value("abc.jpg"), QString("https://cdn.example/apps/480/abc.jpg"));
     QVERIFY(deckos::goldberg::definitions_from_schema("{}", nullptr).isEmpty());
+}
+
+void test_Goldberg::community_page_to_list()
+{
+    // laid out like steamcommunity.com/stats/<appid>/achievements/ (checked 2026-12-22): the list sits in
+    // the render context's queryData, a JSON string inside the page's JSON
+    const QByteArray page = R"(<html><script>window.SSR={"WebConfig":{"MEDIA_CDN_COMMUNITY_URL":"https://cdn.example/community_assets/"},)"
+        R"("renderContext":{"queryData":"{\"mutations\":[],\"queries\":[{\"state\":{\"data\":{\"appid\":1145360,\"groups\":[{\"id\":0,)"
+        R"(\"achievements\":[{\"internal_key\":256,\"api_name\":\"AchClearTartarus\",\"name\":\"Escaped Tartarus\",)"
+        R"(\"description\":\"Clear \\\"Tartarus\\\"\",\"hidden\":false,\"icon_achieved\":\"aaa.jpg\",\"icon_unachieved\":\"bbb.jpg\"},)"
+        R"({\"internal_key\":257,\"api_name\":\"AchSecret\",\"name\":\"Secret\",\"description\":\"\",\"hidden\":true,)"
+        R"(\"icon_achieved\":\"ccc.jpg\",\"icon_unachieved\":\"ddd.jpg\"}]}]}}}]}"}}</script></html>)";
+    QHash<QString, QString> images;
+    const QByteArray list = deckos::goldberg::definitions_from_community_page(page, 1145360, &images);
+    const QJsonArray arr = QJsonDocument::fromJson(list).array();
+    QCOMPARE(arr.size(), 2);
+    const QJsonObject a = arr.at(0).toObject();
+    QCOMPARE(a.value("name").toString(), QString("AchClearTartarus"));
+    QCOMPARE(a.value("displayName").toString(), QString("Escaped Tartarus"));
+    QCOMPARE(a.value("description").toString(), QString("Clear \"Tartarus\""));
+    QCOMPARE(a.value("icon").toString(), QString("aaa.jpg"));
+    QCOMPARE(a.value("icon_gray").toString(), QString("bbb.jpg"));
+    QCOMPARE(arr.at(1).toObject().value("hidden").toInt(), 1);
+    QCOMPARE(images.value("aaa.jpg"), QString("https://cdn.example/community_assets/images/apps/1145360/aaa.jpg"));
+    QCOMPARE(images.size(), 4);
+
+    // a page without public stats (Spacewar): nothing
+    QVERIFY(deckos::goldberg::definitions_from_community_page("<html><title>Error</title></html>", 480, &images).isEmpty());
 }
 
 void test_Goldberg::trophy_conf()

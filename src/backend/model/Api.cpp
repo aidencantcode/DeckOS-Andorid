@@ -109,6 +109,35 @@ void ApiObject::removeCollection(model::Collection* coll)
     // the object stays (parented here): a page may still hold it, as after a library reload
 }
 
+void ApiObject::removeGame(model::Game* game)
+{
+    if (!game)
+        return;
+    std::vector<model::Game*> games = m_all_games->entries();
+    const auto it = std::find(games.begin(), games.end(), game);
+    if (it != games.end()) {
+        games.erase(it);
+        m_all_games->update(std::move(games));
+    }
+    std::vector<model::Collection*> colls = m_collections->entries();
+    bool emptied = false;
+    for (model::Collection* const coll : colls) {
+        if (!coll->gameList())
+            continue;
+        const auto& members = coll->gameList()->entries();
+        if (std::find(members.cbegin(), members.cend(), game) == members.cend())
+            continue;
+        coll->removeGames({ game });
+        emptied = emptied || coll->gameList()->entries().empty();
+    }
+    if (emptied) {
+        colls.erase(std::remove_if(colls.begin(), colls.end(), [](const model::Collection* c) {
+            return !c->gameList() || c->gameList()->entries().empty();
+        }), colls.end());
+        m_collections->update(std::move(colls));
+    }
+}
+
 void ApiObject::onGameFileSelectorRequested()
 {
     auto game = static_cast<model::Game*>(QObject::sender());

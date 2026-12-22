@@ -290,8 +290,12 @@ Backend::Backend(const CliArgs& args)
                      m_api_private->scannerPtr(), &model::ScannerState::onScanFinished);
     QObject::connect(m_providerman, &ProviderManager::scanProgressChanged,
                      m_api_private->scannerPtr(), &model::ScannerState::onScanProgressChanged);
-    QObject::connect(m_providerman, &ProviderManager::scanFinished,
-                     [this](){ onScanFinished(); });
+    // DECKOS: on the UI thread (m_api_public's). Without a context object this ran on the scan's own
+    // thread, so the game and collection lists QML was reading were reset from another thread: lists
+    // could come up partly empty (collections missing until a restart) or crash, worst on reloads while
+    // the interface is up (hiding, deleting, rescans).
+    QObject::connect(m_providerman, &ProviderManager::scanFinished, m_api_public,
+                     [this](){ onScanFinished(); }, Qt::QueuedConnection);
     QObject::connect(m_api_public, &model::ApiObject::gamedataReady,
                      m_api_private->scannerPtr(), &model::ScannerState::onUiReady);
     QObject::connect(m_api_public, &model::ApiObject::gamedataReady, // DECKOS: auto-scrape
@@ -328,7 +332,18 @@ void Backend::onScanRequested(const bool force_refresh)
         m_pending_scan = std::max(m_pending_scan, force_refresh ? 1 : 0);
         return;
     }
+    // DECKOS: a reload asked for while the library is still being loaded (hiding a collection, a
+    // scrape or a rescan finishing at that moment...) runs once that one is done. Starting it at once
+    // cleared the lists the running scan was filling and ran two scans side by side: collections went
+    // missing until DeckOS was restarted, and it could crash.
+    if (m_scan_running || m_providerman->isRunning()) {
+        Log::info(LOGMSG("Library reload queued until the current scan is done"));
+        m_pending_scan = std::max(m_pending_scan, force_refresh ? 1 : 0);
+        return;
+    }
+    m_deckos->collections()->dropHidden(); // DECKOS: they belong to the library being reloaded
     m_api_public->clearGameData();
+    m_scan_running = true;
     m_providerman->run(force_refresh);
 }
 
@@ -340,6 +355,10 @@ void Backend::runPendingScan()
     QTimer::singleShot(0, m_api_public, [this](){
         if (m_pending_scan < 0 || m_api_public->launchInProgress())
             return;
+        if (m_scan_running || m_providerman->isRunning()) { // the scan's thread is still finishing up
+            QTimer::singleShot(100, m_api_public, [this](){ runPendingScan(); });
+            return;
+        }
         const bool force = m_pending_scan == 1;
         m_pending_scan = -1;
         onScanRequested(force);
@@ -361,11 +380,13 @@ void Backend::onScanFinished()
 
     std::vector<model::Game*> games;
     std::swap(m_providerman->foundGames(), games);
+    m_scan_running = false;
 
     // DECKOS: the user's collections join in here, after the game index cache was saved (never in it)
     m_deckos->collections()->apply(colls, games);
 
     m_api_public->setGameData(std::move(colls), std::move(games));
+    runPendingScan(); // DECKOS: a reload asked for during this scan (runs on the UI thread, after it)
 }
 
 void Backend::onFavoritesChanged()

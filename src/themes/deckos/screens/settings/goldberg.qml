@@ -59,7 +59,7 @@ DeckSettingsPage {
         r.push({ type: "section", label: "Achievement lists" })
         r.push({ type: "button", label: "Steam Web API key",
                  value: function () { return gbPage.gb && gbPage.gb.steamKeySet ? "Set" : "Not set" },
-                 desc: "For games that don't bring their own list (repacks usually do): free at steamcommunity.com/dev/apikey",
+                 desc: "Optional: DeckOS takes lists from Steam's public pages without one. A key (free at steamcommunity.com/dev/apikey) also covers games with no public page",
                  activate: function () { keyEntry.open("") } })
         r.push({ type: "button", label: "Import the key from keys.txt",
                  desc: "A STEAM_WEB_API_KEY=... line in the DeckOS folder's keys.txt",

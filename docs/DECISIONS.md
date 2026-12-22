@@ -471,3 +471,28 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
 - **Background**: one layer in theme.qml under every page: Image, AnimatedImage for GIFs, Video for mp4/webm/mkv/mov (muted, looping, paused in the background), with a black dimming layer on top. With a custom background, the pages' opaque `#0F1318` fills turn transparent, and Home's per-game hero art is not drawn. The user's picture wins over the game art. The file is used where it is; it is not copied.
 - **Accent**: `theme.accent` replaces the hard-coded Steam blue `#1a9fff`/`#1a9eff` across the theme. Auto mode uses `MediaLibrary::accentFrom`, which builds a 24-bucket hue histogram weighted by saturation²·value and then forces a minimum brightness and saturation. Videos use a grabToImage frame passed to `accentFromImage`. This is C++, because QML Canvas can't read video frames.
 - **Carousel**: the same Home ListView with every tile wide (the steam/hero/poster art), 62 % height, header and footer spacers so the ends can reach the middle, and scrollTarget without clamping. This is not a second list, so focus, A and the title code stay shared.
+
+## 2026-12-22 — Library filled on the UI thread, queued reloads, keyless GoldBerg lists, Delete with companions (0.2.1)
+- **Library loading:**
+  - `Backend` connected `ProviderManager::scanFinished` to a lambda with no context object. So `onScanFinished`, with `UserCollections::apply` and `ApiObject::setGameData`, ran on the QtConcurrent thread and reset QML-bound models from it.
+  - With a cache load, that could happen before the queued `onScanStarted` had unloaded the theme. Lists then came up partly empty until a restart, and it could crash.
+  - The connection now has `m_api_public` as its context (queued, UI thread). The worker moves the found games and collections to the UI thread before emitting, because `moveToThread` only works from the object's own thread.
+- **Reloads:**
+  - `ProviderManager::run` relied on a release-mode no-op `Q_ASSERT` against running twice, and cleared the result lists another run was filling.
+  - `Backend` now has `m_scan_running`, true from `run` until the results are taken. A request in that window sets `m_pending_scan`, and requests merge into one run.
+  - Each reload rebuilds the theme anyway (Pegasus unloads it while scanning).
+  - Hidden collection objects are forgotten, not deleted, on a reload, as Pegasus does with its own objects.
+- **GoldBerg lists without a key:**
+  - gbe_fork refuses `SetAchievement` for names missing from `steam_settings/achievements.json` (`achievements_bypass` doesn't record anything), so without a Steam Web API key nothing ever unlocked.
+  - `steamcommunity.com/stats/<appid>/achievements/?l=english` embeds the full list (`renderContext.queryData`: `api_name`, names, descriptions, hidden, icon file names on the community CDN). DeckOS reads it there first, and falls back to GetSchemaForGame when a key is set.
+  - Verified 2026-12-22 with app 1145360: 49 entries, 97 icons.
+  - Spacewar (480) has no public page; a key or another app id is needed.
+  - Alternative rejected: Steam's network login (generate_emu_config), which needs the owner's account.
+- **Test game:** `tools/goldberg-testgame/` builds a tiny console game (MinGW) that loads `steam_api64.dll`, starts the Steam API and sets one achievement. `--auto` exits 0 when it unlocked. The stand-in dll fails `SteamAPI_Init` like a missing Steam does.
+- **Delete:**
+  - `deckos::gamefiles` (unit-tested) collects a file's companions from cue/gdi/m3u sheets, and from ccd/mds by base name.
+  - A game whose files are alone in their folder (OS clutter ignored) goes with the folder.
+  - A Steam / Windows game goes with its GoldBerg-linked or name-matched folder.
+  - Protected: ROM and system folders and their parents, GoldBerg's games folder, the config dir, home / phone storage and their standard folders, drive paths under 2 levels, others under 3.
+  - After deleting, `ApiObject::removeGame` takes the game out of the models at once. The game index cache is cleared, because a deletion deep in a folder doesn't change its fingerprint, so a cached reload would bring the game back.
+- **PC test hook:** `DECKOS_OPEN_GAME=@reload` asks for 8 reloads back to back (the log shows 7 queued, then one more reload). The hook now runs once per process (`testHookTake`), since every reload rebuilds the theme.

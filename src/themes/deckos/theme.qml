@@ -330,7 +330,9 @@ Component.onCompleted: {
     pageLoader.show(-1, currentPage) // DECKOS: first page (the page host has no source binding)
     Qt.callLater(importKeysIfChanged) // DECKOS: keys.txt
     prebuildTimer.start()
-    if (typeof deckos !== "undefined" && deckos && deckos.testOpenGame !== "") testOpenTimer.start()
+    if (typeof deckos !== "undefined" && deckos && deckos.testOpenGame === "@reload") // PC test hook, below
+        console.info("DeckOS: test hook theme built: " + api.collections.count + " collections, " + api.allGames.count + " games")
+    if (typeof deckos !== "undefined" && deckos && deckos.testOpenGame !== "" && deckos.testHookTake()) testOpenTimer.start()
 }
 
 // DECKOS: PC test hook (tools/drive-window.ps1 can't steer by keys while the PC is in use):
@@ -343,6 +345,11 @@ Timer {
     property int tries: 0
     onTriggered: {
         var parts = deckos.testOpenGame.split("|")
+        if (parts[0] === "@reload") { // reloads asked for back to back, as hiding / deleting / rescans can (stability)
+            console.info("DeckOS: test hook before reloads: " + api.collections.count + " collections, " + api.allGames.count + " games")
+            for (var r = 0; r < 8; r++) deckos.refreshLibrary()
+            return
+        }
         for (var i = 0; i < api.allGames.count; i++) {
             var g = api.allGames.get(i)
             if (g && g.title === parts[0]) {

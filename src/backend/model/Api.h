@@ -58,6 +58,9 @@ public:
     /// DECKOS: a collection made or emptied while DeckOS runs (UserCollections.h); the list stays sorted
     void addCollection(model::Collection*);
     void removeCollection(model::Collection*);
+    /// DECKOS: a game whose files were just deleted leaves All games and every collection at once (an
+    /// emptied collection goes too); the object stays, parented here, as after a reload
+    void removeGame(model::Game*);
     /// DECKOS: after a collection was renamed: the list sorted again (and its views rebuilt)
     void sortCollections();
     /// DECKOS: a launch is going on, or its game hasn't finished yet

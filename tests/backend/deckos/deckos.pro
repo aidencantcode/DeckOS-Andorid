@@ -2,6 +2,7 @@ TEMPLATE = subdirs
 
 SUBDIRS += \
     feeds \
+    gamefiles \
     gameoverrides \
     goldberg \
     ingame \

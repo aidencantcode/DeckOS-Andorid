@@ -32,6 +32,8 @@ public:
     explicit ProviderManager(QObject* parent = nullptr);
 
     void run(const bool force_refresh);
+    /// DECKOS: a scan is going on (a second run() at the same time broke both - see Backend::onScanRequested)
+    bool isRunning() const { return m_future.isRunning(); }
 
     void onGameLaunched(model::GameFile* const) const;
     void onGameFinished(model::GameFile* const) const;
