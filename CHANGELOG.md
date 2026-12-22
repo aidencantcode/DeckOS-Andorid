@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.1 — 2026-12-22
 **Fixes: collections that went missing, GoldBerg achievements that never unlocked, and a Delete that really deletes.**
 - **Collections missing until a restart: fixed.** Two bugs caused it:
   - The library was filled from the scan's background thread while the interface could still be reading it.
