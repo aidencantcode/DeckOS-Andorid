@@ -6,7 +6,7 @@
 // Top bar (bell, Wi-Fi, battery, clock, avatar), a "now playing" strip with the play time and battery
 // time left, the icon rail on the left and the tab content:
 //   Notifications, Achievements (RetroAchievements), Friends, Quick Settings (brightness, Wi-Fi,
-//   Bluetooth), Performance (overlay level, AYN / Retroid performance mode, fan, underclock), Music,
+//   Bluetooth), Performance (overlay level, AYN / Retroid performance mode, fan), Music,
 //   Overlay settings (scale, keep running, controller shortcut, frame rate, position), Help, Keyboard.
 // Controller: D-pad moves, A selects, B closes, L1/R1 switch tabs. Sizes are Steam Deck pixels
 // (screen height / 800) times the overlay scale, which can be changed live from the Overlay tab.
@@ -844,7 +844,7 @@ final class QuickAccessPanel extends FrameLayout {
             });
         }
 
-        // AYN / Retroid: vendor performance mode, fan, underclock
+        // AYN / Retroid: vendor performance mode, fan
         boolean vendor = DeviceControl.hasPerformanceModes(ctx) || DeviceControl.hasFanModes(ctx);
         if (vendor || DeviceControl.isAynOrRetroid()) {
             boolean write = DeviceControl.canWrite();
@@ -863,21 +863,6 @@ final class QuickAccessPanel extends FrameLayout {
             if (!write)
                 note("Switching needs the AYN / Retroid system service (PServer) or root, and neither was found. The quick settings of the device still work.", Ui.DIM);
         }
-        // underclock profiles from DeckOS › Settings › Underclocking (ClusterTune built in)
-        if (Underclock.available()) {
-            final java.util.List<Underclock.Step> steps = Underclock.steps();
-            String[] labels = new String[steps.size()];
-            boolean custom = false;
-            for (int i = 0; i < labels.length; i++) {
-                labels[i] = steps.get(i).label;
-                custom = custom || "Custom".equals(labels[i]);
-            }
-            LevelSlider uc = new LevelSlider(ctx, u, labels, Underclock.index(steps), i -> Underclock.apply(ctx, steps.get(i)));
-            sliderCard("Underclock (CPU / GPU limit)", null, uc);
-            if (!custom)
-                note("Custom: make your own profile in DeckOS › Settings › Underclocking.", Ui.DIM);
-        }
-
         final boolean advanced = Session.prefs().getBoolean(Session.KEY_ADVANCED, false);
         addButton(advanced ? "Basic View" : "Advanced View", v -> {
             Session.prefs().edit().putBoolean(Session.KEY_ADVANCED, !advanced).apply();
@@ -945,11 +930,11 @@ final class QuickAccessPanel extends FrameLayout {
         sliderCard("Controller shortcut", null, shortcut);
         if (ShortcutService.instance() == null) {
             note(ShortcutService.enabled(ctx)
-                     ? "Turned on in Android, but Android hasn't started it. Turn it off and on again in Accessibility (for a sideloaded app: App info › ⋮ › Allow restricted settings first)."
+                     ? "Turned on in Android, but not running. The button below restarts it; if that doesn't help, turn it off and on again in Accessibility (for a sideloaded app: App info › ⋮ › Allow restricted settings first)."
                      : "Opens this menu over any game. Needs DeckOS's accessibility service (it only watches buttons and which app is in front).", Ui.DIM);
             addButton("Turn on the controller shortcut", v -> {
                 if (Session.enableShortcutService())
-                    handler.postDelayed(() -> { if (tab == TAB_OVERLAY) rebuildKeeping("Controller shortcut"); }, 1500);
+                    handler.postDelayed(() -> { if (tab == TAB_OVERLAY) rebuildKeeping("Controller shortcut"); }, 3500);
                 else
                     launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             });

@@ -67,7 +67,7 @@ DeckSettingsPage {
 
         r.push({ type: "section", label: "Root and the device's service" })
         r.push({ type: "info", label: "AYN / Retroid system service",
-                 desc: s.pserver ? "Found: performance modes, underclocking, the frame rate and silent permissions use it"
+                 desc: s.pserver ? "Found: performance modes, the frame rate and silent permissions use it"
                                  : "Not on this device (AYN and Retroid handhelds have it)",
                  tags: android ? (s.pserver ? [{ text: "Found", color: "#2F6A3A" }] : [{ text: "Not found", color: "#3D4450" }]) : [] })
         r.push({ type: "button", label: "Root access",

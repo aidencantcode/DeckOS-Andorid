@@ -1,7 +1,7 @@
 // DeckOS - in-game layer
 // Privileged commands through "PServer", the command runner that AYN and Retroid firmware ship as the
 // system service "PServerBinder" (no root, Shizuku or permission needed). It's how DeckOS switches the
-// vendor performance / fan modes, writes CPU and GPU limits (underclocking) and reads the frame counter.
+// vendor performance / fan modes and reads the frame counter.
 //
 // Protocol (documented by ClusterTune, MIT, from the AYN Thor's /system/bin/pservice; checked
 // 2026-11-25): transaction code 0, flags 0, no interface token; Parcel = int32 count (2), the shell

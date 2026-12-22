@@ -3,6 +3,14 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**A boot animation you can skip, a controller shortcut that keeps working, and underclocking taken out.**
+- **Boot animation:** any button or a tap skips it. The picture and sound fade out into DeckOS, also when it plays to the end.
+- **Controller shortcut (Quick Access over games):**
+  - It keeps working when Android closes DeckOS behind a heavy game. It used to do nothing until you opened DeckOS again.
+  - Pressing it again closes the menu, also with "Keep game running" off.
+  - The second button no longer slips through to the game when the menu is slow to open, and a missed button release no longer opens the menu by accident.
+  - "Turn on the controller shortcut" restarts it when Android shows it as on but it isn't running. DeckOS also checks this once at each start.
+- **Underclocking and ClusterTune are gone for now:** Settings › Underclocking, the Quick Access slider and the restart at boot. If a profile was applied, DeckOS puts the clocks back to stock once. Performance mode and fan stay.
 
 ## 0.2.2 — 2026-12-22
 **0.2.1 with a safer Delete.** 0.2.1's APK was stopped before it was published; everything listed under it is in this build.

@@ -1,5 +1,7 @@
 # ClusterTune in DeckOS
 
+> **Removed in 0.2.3 (owner request, 2026-12-22)**, "for now": it didn't work well, and ClusterTune got an update. The code is in git at `v0.2.2`. To bring it back, start from ClusterTune's new version, not from this port.
+
 DeckOS has ClusterTune's tuner built in as **Settings › Underclocking**, plus the underclock slider in Quick Access.
 
 - **Upstream:** [AurelioB/ClusterTune](https://github.com/AurelioB/ClusterTune), MIT License, © 2026 Aurelio Bernal.

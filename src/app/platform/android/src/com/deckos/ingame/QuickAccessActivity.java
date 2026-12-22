@@ -12,7 +12,16 @@ import android.view.View;
 
 
 public class QuickAccessActivity extends Activity implements QuickAccessPanel.Host {
+    private static QuickAccessActivity sInFront;
     private QuickAccessPanel panel;
+
+    /// the controller shortcut pressed again closes the menu; false if it isn't on screen
+    static boolean closeIfOpen() {
+        if (sInFront == null || sInFront.panel == null)
+            return false;
+        sInFront.panel.close();
+        return true;
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -33,6 +42,7 @@ public class QuickAccessActivity extends Activity implements QuickAccessPanel.Ho
     @Override
     protected void onResume() {
         super.onResume();
+        sInFront = this;
         hideSystemBars();
         if (panel != null) panel.resume();
     }
@@ -40,6 +50,7 @@ public class QuickAccessActivity extends Activity implements QuickAccessPanel.Ho
     @Override
     protected void onPause() {
         super.onPause();
+        if (sInFront == this) sInFront = null;
         if (panel != null) panel.pause();
     }
 

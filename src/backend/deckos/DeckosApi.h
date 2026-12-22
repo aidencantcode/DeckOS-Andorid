@@ -15,7 +15,6 @@ class Scraper;
 class RomLibrary;
 class RaMatcher;
 class InGame;
-class Underclock;
 class MediaLibrary;
 class UserCollections;
 class ImageCache;
@@ -36,8 +35,6 @@ class DeckosApi : public QObject {
     Q_PROPERTY(QObject* ra READ raObj CONSTANT)
     /// Android in-game layer settings: performance overlay level, notification, overlay permission
     Q_PROPERTY(QObject* ingame READ ingameObj CONSTANT)
-    /// underclocking: ClusterTune built in (Settings > Underclocking; Underclock.h)
-    Q_PROPERTY(QObject* underclock READ underclockObj CONSTANT)
     /// the DeckOS folder (media, keys.txt, logs) and the user's own artwork (MediaLibrary.h)
     Q_PROPERTY(QObject* media READ mediaObj CONSTANT)
     /// the user's collections: Add to collection... on the game page (UserCollections.h)
@@ -107,7 +104,6 @@ public:
     QObject* libraryObj() const;
     QObject* raObj() const;
     QObject* ingameObj() const;
-    QObject* underclockObj() const;
     QObject* mediaObj() const;
     QObject* collectionsObj() const;
     QObject* imagesObj() const;
@@ -140,7 +136,6 @@ private:
     RomLibrary* const m_library;
     RaMatcher* const m_ra;
     InGame* const m_ingame;
-    Underclock* const m_underclock;
     MediaLibrary* const m_media;
     UserCollections* const m_collections;
     ImageCache* const m_images;

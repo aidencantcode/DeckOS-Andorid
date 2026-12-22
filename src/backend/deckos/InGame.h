@@ -62,7 +62,7 @@ class InGame : public QObject {
     /// performance overlay corner: 0 top left, 1 top right, 2 bottom left, 3 bottom right
     Q_PROPERTY(int hudPosition READ hudPosition WRITE setHudPosition NOTIFY changed)
     Q_PROPERTY(bool showFps READ showFps WRITE setShowFps NOTIFY changed)
-    /// AYN / Retroid's PServer, or root, is there (modes, underclocking, frame rate)
+    /// AYN / Retroid's PServer, or root, is there (modes, frame rate)
     Q_PROPERTY(bool privileged READ privileged NOTIFY changed)
     /// play time can tell which app is in front exactly: Android's usage access is given
     Q_PROPERTY(bool usageAccess READ usageAccess NOTIFY changed)

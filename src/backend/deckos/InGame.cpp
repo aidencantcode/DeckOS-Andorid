@@ -316,6 +316,7 @@ void InGame::enableShortcut()
     if (!jni_bool("enableShortcutService"))
         openAccessibilitySettings();
     QTimer::singleShot(1500, this, &InGame::changed); // the service starts a moment later
+    QTimer::singleShot(4500, this, &InGame::changed); // (longer when it's restarted)
 #endif
 }
 

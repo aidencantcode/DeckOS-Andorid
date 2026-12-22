@@ -255,7 +255,6 @@ FocusScope {
                         ["Profile",       "F", "settings/profile.qml"],
                         ["Sound",         "S", "settings/sound.qml"],
                         ["Overlay",       "4", "settings/ingame.qml"], /* DECKOS: in-game menu + performance overlay */
-                        ["Underclocking", "|", "settings/underclock.qml"], /* DECKOS: ClusterTune built in */
                         ["High Contrast", "●", "settings/highcontrast.qml"],
                         ["Customization", "☆", "settings/customization.qml"],
                         ["Controller",    "G", "settings/controller.qml"],

@@ -4,7 +4,6 @@ target_sources(pegasus-backend PRIVATE
     Archive.h
     Catalog.cpp
     Catalog.h
-    ClusterTunePresets.h
     DeckosApi.cpp
     DeckosApi.h
     DeviceDownloads.cpp
@@ -35,10 +34,6 @@ target_sources(pegasus-backend PRIVATE
     Scraper.h
     Trophies.cpp
     Trophies.h
-    Underclock.cpp
-    Underclock.h
-    UnderclockCore.cpp
-    UnderclockCore.h
     Updates.cpp
     Updates.h
     UserCollections.cpp

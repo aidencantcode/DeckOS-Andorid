@@ -234,8 +234,12 @@ Window {
         // second in), which used to fade the boot animation out long before it ended
         property bool shown: true
         opacity: shown ? 1.0 : 0.0
-        visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 600; easing.type: Easing.InOutQuad } }
+        visible: shown || opacity > 0
+        Behavior on opacity { NumberAnimation { duration: splashScreen.fadeTime; easing.type: Easing.InOutQuad } }
+        // the theme takes the focus as it loads: without it back, no button reached skip()
+        readonly property bool wantsButtons: shown && playVideo && !videoDone && !activeFocus
+        onWantsButtonsChanged: if (wantsButtons) Qt.callLater(takeButtons)
+        function takeButtons() { if (wantsButtons) forceActiveFocus() }
         // the video is dropped only after the fade, so its last frame (the logo) fades out instead of black
         onVisibleChanged: if (!visible) playVideo = false // once per start; later reloads show only the progress line
 

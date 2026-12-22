@@ -59,8 +59,10 @@ public final class Session {
     static volatile String profilePicture = "";
     static volatile long startedAt = 0;
     private static volatile boolean sGameLaunched = false;
-    /// DeckOS itself is on screen (the controller shortcut does nothing then)
-    static volatile boolean frontendInFront = true;
+    /// DeckOS itself is on screen (the controller shortcut does nothing then). False until its activity says
+    /// so: Android can end DeckOS behind a big game and start only the shortcut's service again, and with
+    /// "true" here the shortcut was dead until DeckOS was opened
+    static volatile boolean frontendInFront = false;
 
     private Session() {}
 
@@ -265,19 +267,39 @@ public final class Session {
     /// "Turn on the controller shortcut": through PServer (AYN / Retroid) DeckOS adds its service to
     /// the enabled accessibility services itself - which also gets past "restricted settings". False
     /// if it can't (no PServer): the caller opens Android's accessibility settings instead.
+    /// Listed as on but not running (Android gave up on it): taken off the list and put back, which starts it.
     public static boolean enableShortcutService() {
+        if (ShortcutService.instance() != null)
+            return true;
         if (sApp == null || !Privileged.available())
             return false;
         String me = new android.content.ComponentName(sApp, ShortcutService.class).flattenToString();
         String body = "svc=" + Privileged.quote(me) + "\n"
                     + "cur=$(settings get secure enabled_accessibility_services)\n"
-                    + "case \"$cur\" in\n"
-                    + "  *\"$svc\"*) ;;\n"
-                    + "  null|'') settings put secure enabled_accessibility_services \"$svc\" ;;\n"
-                    + "  *) settings put secure enabled_accessibility_services \"$cur:$svc\" ;;\n"
+                    + "[ \"$cur\" = null ] && cur=\n"
+                    + "rest=$(echo \"$cur\" | tr ':' '\\n' | grep -vxF \"$svc\" | grep . | tr '\\n' ':')\n" // "a:b:" or ""
+                    + "case \":$cur:\" in\n"
+                    + "  *\":$svc:\"*)\n"
+                    + "    if [ -n \"$rest\" ]; then settings put secure enabled_accessibility_services \"${rest%:}\"\n"
+                    + "    else settings delete secure enabled_accessibility_services; fi\n"
+                    + "    sleep 1 ;;\n"
                     + "esac\n"
+                    + "settings put secure enabled_accessibility_services \"$rest$svc\"\n"
                     + "settings put secure accessibility_enabled 1\n";
         return Privileged.runScript(sApp, "shortcut.sh", body);
+    }
+
+    private static boolean sShortcutChecked = false;
+
+    /// once per start, a few seconds after DeckOS is up: the shortcut is on in Android but isn't running
+    private static void checkShortcutService() {
+        if (sShortcutChecked)
+            return;
+        sShortcutChecked = true;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (shortcut() > 0 && ShortcutService.instance() == null && shortcutServiceEnabled() && enableShortcutService())
+                Log.i(TAG, "the controller shortcut wasn't running: started again");
+        }, 6000);
     }
 
     /// performance overlay corner: 0 top left, 1 top right, 2 bottom left, 3 bottom right
@@ -301,7 +323,7 @@ public final class Session {
         SessionService.refresh();
     }
 
-    /// the AYN / Retroid system service DeckOS uses for modes, underclocking and the frame rate
+    /// the AYN / Retroid system service DeckOS uses for modes and the frame rate
     public static boolean privilegedAvailable() {
         return Privileged.available();
     }
@@ -328,26 +350,29 @@ public final class Session {
         return sApp == null ? "" : DeviceControl.deviceInfo(sApp);
     }
 
-    // --- underclocking (C++ deckos/Underclock owns the profiles; see Underclock.java) ---
-
-    /// Quick Access's steps and the restart setting, as JSON with ready-made scripts
-    public static void setUnderclockSteps(String json) {
-        if (sApp != null) prefs().edit().putString(Underclock.PREF_STEPS, json == null ? "{}" : json).apply();
-    }
-
-    /// the applied profile's current script, run again after a restart
-    public static void setUnderclockBootScript(String id, String script) {
-        if (sApp != null && id != null && id.equals(Underclock.activeId()))
-            prefs().edit().putString(Underclock.PREF_ACTIVE_SCRIPT, script == null ? "" : script).apply();
-    }
-
-    /// applies a profile (DeckOS's settings page); false if PServer couldn't be reached
-    public static boolean runUnderclock(String id, String name, String label, String script) {
-        return sApp != null && Underclock.run(sApp, id, label, script);
-    }
-
-    public static String underclockActiveId() {
-        return sApp == null ? Underclock.STOCK : Underclock.activeId();
+    /// Underclocking left DeckOS in 0.2.3. A profile applied by an older version would stay until the next
+    /// restart with no page to undo it: its stock script runs once, then its settings go.
+    private static void dropUnderclock() {
+        if (sApp == null || !prefs().contains("uc_steps"))
+            return;
+        try {
+            String script = "";
+            org.json.JSONArray steps = new JSONObject(prefs().getString("uc_steps", "{}")).optJSONArray("steps");
+            for (int i = 0; steps != null && i < steps.length(); i++) {
+                JSONObject step = steps.optJSONObject(i);
+                if (step != null && "stock".equals(step.optString("id")))
+                    script = step.optString("script", "");
+            }
+            if (!"stock".equals(prefs().getString("uc_active", "stock")) && !script.isEmpty()) {
+                if (!Privileged.available() || !Privileged.runScript(sApp, "underclock.sh", script))
+                    return; // tried again next time
+                Log.i(TAG, "underclocking was removed: clocks back to stock");
+            }
+        }
+        catch (Exception e) {
+            Log.w(TAG, "underclock clean-up: " + e);
+        }
+        prefs().edit().remove("uc_steps").remove("uc_active").remove("uc_active_label").remove("uc_active_script").apply();
     }
 
     static void openSettings(Intent intent) {
@@ -403,6 +428,8 @@ public final class Session {
     /// C++ reads it (playedSeconds)
     public static void onFrontendResumed(Activity activity) {
         frontendInFront = true;
+        checkShortcutService();
+        dropUnderclock();
         QuickAccessOverlay.hide();
         LaunchCover.hide();
         GameExit.onFrontendResumed();

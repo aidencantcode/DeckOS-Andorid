@@ -14,13 +14,15 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 
 public class ShortcutService extends AccessibilityService {
@@ -35,7 +37,11 @@ public class ShortcutService extends AccessibilityService {
         { KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR },
     };
 
-    private final Set<Integer> held = new HashSet<>();
+    // button -> when it went down. A release can get lost (screen off, a window change): a button "held"
+    // longer than HELD_MAX_MS doesn't count, or the other one alone would open the menu
+    private static final long HELD_MAX_MS = 10000;
+    private final Map<Integer, Long> held = new HashMap<>();
+    private final Handler main = new Handler(Looper.getMainLooper());
     private int swallowUp = 0;
 
     static ShortcutService instance() { return sInstance; }
@@ -85,15 +91,23 @@ public class ShortcutService extends AccessibilityService {
         // either order: pressed together, Start often lands a few ms before Select, and the combo was
         // missed (it took two or three tries). The first of the two still reaches the game.
         if (e.getRepeatCount() == 0 && combo > 0 && combo < COMBOS.length && !Session.frontendInFront
-            && ((k == COMBOS[combo][1] && held.contains(COMBOS[combo][0]))
-                || (k == COMBOS[combo][0] && held.contains(COMBOS[combo][1])))) {
+            && ((k == COMBOS[combo][1] && isHeld(COMBOS[combo][0], e))
+                || (k == COMBOS[combo][0] && isHeld(COMBOS[combo][1], e)))) {
             swallowUp = k;
             held.clear();
-            open();
+            // not in here: Android waits about half a second for this method, then hands the button to the
+            // game after all, and building the menu over a heavy game can take that long
+            main.post(this::open);
             return true;
         }
-        held.add(k);
+        if (e.getRepeatCount() == 0)
+            held.put(k, e.getEventTime());
         return false;
+    }
+
+    private boolean isHeld(int button, KeyEvent now) {
+        Long since = held.get(button);
+        return since != null && now.getEventTime() - since < HELD_MAX_MS;
     }
 
     private void open() {
@@ -101,6 +115,8 @@ public class ShortcutService extends AccessibilityService {
             QuickAccessOverlay.hide();
             return;
         }
+        if (QuickAccessActivity.closeIfOpen())
+            return;
         // "Keep game running": an accessibility overlay (no permission needed); otherwise the activity
         if (Session.keepRunning() && QuickAccessOverlay.show(this))
             return;

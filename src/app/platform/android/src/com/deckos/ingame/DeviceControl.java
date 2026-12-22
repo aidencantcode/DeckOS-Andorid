@@ -4,8 +4,7 @@
 //    directly, written through PServer (`settings put system ...`). Values from ClusterTune's HUD code
 //    (performance 0/1/2 = Standard/Performance/High, fan 0 Off, 1 Quiet, 4 Smart, 5 Sport, 6 Custom);
 //    *verify* on each handheld with the device info dump.
-//  - the CPU cluster list for the device info dump (underclocking itself: Underclock.java and C++
-//    deckos/Underclock, ClusterTune built in).
+//  - the CPU cluster list for the device info dump.
 //  - frame rate: SurfaceFlinger's page-flip counter (`service call SurfaceFlinger 1013`), sampled once a
 //    second by a small loop started through PServer, only while the HUD shows it.
 //  - a device info dump (Settings > System) to confirm all of the above on real hardware.
