@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.2 — 2026-12-22
 **0.2.1 with a safer Delete.** 0.2.1's APK was stopped before it was published; everything listed under it is in this build.
 - **Delete on Steam / Windows games:** the game's folder only goes when it is named like the game and no other game is in it. Otherwise only the shortcut goes, and the page shows the folder under "What stays".
 - **GoldBerg finds the right folder:** a shortcut to `D:\Games\Hades\Hades.exe` could be linked to a folder called "Games" holding every game. The title is tried first now, then the deepest folder, and names like "Games" or "x64" never count.
