@@ -33,6 +33,7 @@ private slots:
     void ccd_and_mds();
     void own_folder();
     void protected_folders();
+    void titled_folder();
 };
 
 void test_GameFiles::single_file()
@@ -124,12 +125,31 @@ void test_GameFiles::protected_folders()
     QVERIFY(deckos::gamefiles::is_protected(QStringLiteral("C:/Games"), {}));
     QVERIFY(deckos::gamefiles::is_protected(QStringLiteral("/storage/1234-ABCD"), {}));
     QVERIFY(!deckos::gamefiles::is_protected(QStringLiteral("/storage/1234-ABCD/Game"), {}));
+    QVERIFY(deckos::gamefiles::is_protected(QStringLiteral("/storage/1234-ABCD/Download"), {}));
     QVERIFY(deckos::gamefiles::is_protected(QDir::homePath(), {}));
     QVERIFY(deckos::gamefiles::is_protected(QDir::homePath() + QStringLiteral("/Downloads"), {}));
     QVERIFY(deckos::gamefiles::is_protected(QStringLiteral("/storage/emulated/0/Download"), {}));
     QVERIFY(!deckos::gamefiles::is_protected(QStringLiteral("C:/Games/Hades"), {}));
     QVERIFY(!deckos::gamefiles::is_protected(QStringLiteral("/storage/emulated/0/ROMs/psx/Game"), prot));
     QVERIFY(!deckos::gamefiles::is_protected(QStringLiteral("C:/Games/Steam/Hades"), prot));
+}
+
+
+void test_GameFiles::titled_folder()
+{
+    using deckos::gamefiles::is_titled_folder;
+    const QString pc = QStringLiteral("/storage/emulated/0/PC");
+    QVERIFY(is_titled_folder(pc + QStringLiteral("/Hades"), QStringLiteral("Hades"), {}));
+    QVERIFY(is_titled_folder(pc + QStringLiteral("/ELDEN RING"), QStringLiteral("Elden Ring"), { pc + QStringLiteral("/Hades") }));
+    // a folder holding every game, linked through the shortcut's path
+    QVERIFY(!is_titled_folder(pc + QStringLiteral("/Games"), QStringLiteral("Hades"), {}));
+    QVERIFY(!is_titled_folder(pc + QStringLiteral("/Games"), QStringLiteral("Games"), {}));
+    // another game's folder is the same one, or inside
+    QVERIFY(!is_titled_folder(pc + QStringLiteral("/Hades"), QStringLiteral("Hades"), { pc + QStringLiteral("/hades") }));
+    QVERIFY(!is_titled_folder(pc + QStringLiteral("/Hades"), QStringLiteral("Hades"), { pc + QStringLiteral("/Hades/Other") }));
+    QVERIFY(is_titled_folder(pc + QStringLiteral("/Hades"), QStringLiteral("Hades"), { pc + QStringLiteral("/Hades II") }));
+    // titles with no letters or digits match nothing
+    QVERIFY(!is_titled_folder(pc + QStringLiteral("/---"), QStringLiteral("!!!"), {}));
 }
 
 

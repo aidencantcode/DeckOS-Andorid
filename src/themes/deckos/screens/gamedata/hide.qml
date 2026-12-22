@@ -70,6 +70,11 @@ DeckSettingsPage {
                 r.push({ type: "info", label: folders[k], desc: "Folder, with everything in it" })
             for (var m = 0; m < files.length; m++)
                 r.push({ type: "info", label: files[m] })
+            if (i.keptFolder) {
+                r.push({ type: "section", label: "What stays" })
+                r.push({ type: "info", label: i.keptFolder,
+                         desc: "Not named like this game, or shared with another one: delete it in a file manager if you want it gone" })
+            }
         }
         return r
     }

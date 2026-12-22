@@ -496,3 +496,8 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
   - Protected: ROM and system folders and their parents, GoldBerg's games folder, the config dir, home / phone storage and their standard folders, drive paths under 2 levels, others under 3.
   - After deleting, `ApiObject::removeGame` takes the game out of the models at once. The game index cache is cleared, because a deletion deep in a folder doesn't change its fingerprint, so a cached reload would bring the game back.
 - **PC test hook:** `DECKOS_OPEN_GAME=@reload` asks for 8 reloads back to back (the log shows 7 queued, then one more reload). The hook now runs once per process (`testHookTake`), since every reload rebuilds the theme.
+
+## 2026-12-22 — Delete doesn't trust the GoldBerg folder link (0.2.2)
+- `Goldberg::autoLink` matched any folder name in the shortcut's `Exec` path, in directory order, so "Games" (every game) could be linked to one game. 0.2.1's Delete would have removed that folder whole. Its APK run was cancelled before a release existed; the tag stays.
+- `autoLink` now tries names best first (title, then the path's folders from the deepest up) and skips generic ones.
+- Delete also needs `gamefiles::is_titled_folder`: the folder's name equals the title, and no other game's folder is the same one or inside. Links saved by older builds or picked by hand can still be too wide, so the link alone is never enough. A folder that fails this is shown as staying.

@@ -2,6 +2,7 @@
 // See Goldberg.h
 
 #include "Goldberg.h"
+#include "GameFiles.h"
 
 #include "Archive.h"
 #include "GameOverrides.h"
@@ -991,6 +992,23 @@ QString Goldberg::gameFolder(QObject* game_obj)
     return QFileInfo(folder).isDir() ? QDir::cleanPath(folder) : QString();
 }
 
+QStringList Goldberg::otherGameFolders(QObject* game_obj) const
+{
+    QStringList out;
+    auto* game = qobject_cast<model::Game*>(game_obj);
+    const QString key = game ? keyOf(*game) : QString();
+    const QString own = QDir::cleanPath(m_games.value(key).folder);
+    for (auto it = m_games.cbegin(); it != m_games.cend(); ++it) {
+        if (it.key() == key || it->folder.isEmpty())
+            continue;
+        // "install in every game" keeps an entry per folder: this folder's own one isn't another game
+        if (it.key().startsWith(QLatin1String("folder:")) && QDir::cleanPath(it->folder) == own)
+            continue;
+        out << it->folder;
+    }
+    return out;
+}
+
 QVariantMap Goldberg::gameInfo(QObject* game_obj)
 {
     QVariantMap out;
@@ -1058,9 +1076,10 @@ bool Goldberg::autoLink(model::Game& game)
             QStringList parts = m.captured(1).split(QRegularExpression(QStringLiteral("[\\\\/]+")), Qt::SkipEmptyParts);
             if (!parts.isEmpty())
                 parts.removeLast(); // the .exe
-            for (const QString& part : parts) {
-                const QString n = normalized(part);
-                if (!n.isEmpty() && !names.contains(n))
+            // the deepest first, and never "Games" or "x64": those matched a folder holding every game
+            for (auto part = parts.crbegin(); part != parts.crend(); ++part) {
+                const QString n = normalized(*part);
+                if (!gamefiles::is_generic_name(n) && !names.contains(n))
                     names << n;
             }
         }
@@ -1069,19 +1088,21 @@ bool Goldberg::autoLink(model::Game& game)
         return false;
 
     QString found;
-    // a folder "Install GoldBerg in every game" did
-    for (auto it = m_games.cbegin(); it != m_games.cend() && found.isEmpty(); ++it) {
-        if (it.key().startsWith(QLatin1String("folder:")) && names.contains(normalized(QFileInfo(it->folder).fileName())))
-            found = it->folder;
-    }
-    // a folder in the Steam games folder
-    if (found.isEmpty() && !m_games_folder.isEmpty()) {
-        for (const QFileInfo& sub : QDir(m_games_folder).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            if (names.contains(normalized(sub.fileName()))) {
-                found = sub.absoluteFilePath();
-                break;
-            }
+    const QFileInfoList subs = m_games_folder.isEmpty() ? QFileInfoList()
+        : QDir(m_games_folder).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString& name : names) { // the best name first (the title)
+        // a folder "Install GoldBerg in every game" did
+        for (auto it = m_games.cbegin(); it != m_games.cend() && found.isEmpty(); ++it) {
+            if (it.key().startsWith(QLatin1String("folder:")) && normalized(QFileInfo(it->folder).fileName()) == name)
+                found = it->folder;
         }
+        // a folder in the Steam games folder
+        for (auto sub = subs.cbegin(); sub != subs.cend() && found.isEmpty(); ++sub) {
+            if (normalized(sub->fileName()) == name)
+                found = sub->absoluteFilePath();
+        }
+        if (!found.isEmpty())
+            break;
     }
     if (found.isEmpty())
         return false;

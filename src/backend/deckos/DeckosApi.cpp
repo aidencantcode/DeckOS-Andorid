@@ -463,7 +463,11 @@ QVariantMap DeckosApi::gameDeleteInfo(QObject* obj) const
     QStringList folders;
     // a Steam / Windows game: its own folder (the one with the .exe), next to the shortcut DeckOS lists
     const QString steam_folder = m_goldberg->gameFolder(game);
-    if (!steam_folder.isEmpty() && !gamefiles::is_protected(steam_folder, protected_dirs)) {
+    if (!steam_folder.isEmpty() && (gamefiles::is_protected(steam_folder, protected_dirs)
+        || !gamefiles::is_titled_folder(steam_folder, game->title(), m_goldberg->otherGameFolders(game)))) {
+        out.insert(QStringLiteral("keptFolder"), steam_folder); // not surely this game's alone: the page says so
+    }
+    else if (!steam_folder.isEmpty()) {
         folders << steam_folder;
         files.erase(std::remove_if(files.begin(), files.end(), [&steam_folder](const QString& f) {
             return f.startsWith(steam_folder + QLatin1Char('/'), Qt::CaseInsensitive);

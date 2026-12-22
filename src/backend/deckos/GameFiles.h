@@ -24,6 +24,14 @@ QString own_folder(const QStringList& files, const QStringList& protected_dirs);
 /// common_protected(), or a short path ("/", "/storage/1234-ABCD", "C:/Games")
 bool is_protected(const QString& dir, const QStringList& protected_dirs);
 
+/// Whether a Steam / Windows game's linked folder may go with the game: it is named like the game, and no
+/// other game's folder is the same one or inside it. The link alone isn't enough: it can come from any
+/// folder in the shortcut's path ("Games", holding every game) or be a folder picked by hand.
+bool is_titled_folder(const QString& folder, const QString& title, const QStringList& other_game_folders);
+
+/// folder names a shortcut's path has that say nothing about the game ("Games", "x64", "steamapps"...)
+bool is_generic_name(const QString& name);
+
 /// home, the phone's storage and their Downloads / Documents / Pictures... folders
 QStringList common_protected();
 

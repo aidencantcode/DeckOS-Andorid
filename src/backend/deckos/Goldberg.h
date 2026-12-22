@@ -167,6 +167,8 @@ public:
     QVariantMap sessionInfo(QObject* game);
     /// DECKOS: the Steam / Windows game's own folder (where its .exe is), linked or found by name; "" if none
     QString gameFolder(QObject* game);
+    /// the folders linked to every other game (Delete keeps a folder another game is in)
+    QStringList otherGameFolders(QObject* game) const;
     /// the game's folder key (GameOverrides::keyFor)
     static QString keyOf(const model::Game&);
 

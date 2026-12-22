@@ -88,6 +88,26 @@ QString clean(const QString& p)
 {
     return QDir::cleanPath(QDir::fromNativeSeparators(p));
 }
+
+/// letters and digits only, lower case
+QString plain(const QString& text)
+{
+    QString out;
+    for (const QChar ch : text.toLower()) {
+        if (ch.isLetterOrNumber())
+            out += ch;
+    }
+    return out;
+}
+
+const QStringList& standard_names()
+{
+    static const QStringList names { QStringLiteral("Download"), QStringLiteral("Downloads"), QStringLiteral("Documents"),
+        QStringLiteral("Desktop"), QStringLiteral("Pictures"), QStringLiteral("Movies"), QStringLiteral("Music"),
+        QStringLiteral("Videos"), QStringLiteral("DCIM"), QStringLiteral("Android"), QStringLiteral("AppData"),
+        QStringLiteral("Games"), QStringLiteral("Steam"), QStringLiteral("ROMs") };
+    return names;
+}
 } // namespace
 
 
@@ -107,9 +127,8 @@ QStringList common_protected()
     QStringList roots { QDir::homePath(), QStringLiteral("/storage/emulated/0"), QStringLiteral("/sdcard") };
     QStringList out = roots;
     for (const QString& r : roots) {
-        for (const char* sub : { "Download", "Downloads", "Documents", "Desktop", "Pictures", "Movies", "Music",
-                                 "Videos", "DCIM", "Android", "AppData", "Games", "Steam", "ROMs", "roms" })
-            out << r + QLatin1Char('/') + QLatin1String(sub);
+        for (const QString& sub : standard_names())
+            out << r + QLatin1Char('/') + sub;
     }
     return out;
 }
@@ -119,8 +138,12 @@ bool is_protected(const QString& dir, const QStringList& protected_dirs)
     const QString d = clean(dir);
     // "C:/Games/Hades" is fine, "C:/Games" is not; "/storage/1234-ABCD/Game" is, "/storage/1234-ABCD" is not
     const bool drive = d.size() >= 2 && d.at(1) == QLatin1Char(':');
-    const int segments = d.split(QLatin1Char('/'), Qt::SkipEmptyParts).size() - (drive ? 1 : 0);
+    const QStringList parts = d.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const int segments = parts.size() - (drive ? 1 : 0);
     if (d.isEmpty() || segments < (drive ? 2 : 3))
+        return true;
+    // an SD card's own Download, ROMs... ("/storage/1234-ABCD/Download")
+    if (parts.size() == 3 && parts.first() == QLatin1String("storage") && standard_names().contains(parts.last(), Qt::CaseInsensitive))
         return true;
     for (const QString& p : protected_dirs + common_protected()) {
         const QString c = clean(p);
@@ -130,6 +153,33 @@ bool is_protected(const QString& dir, const QStringList& protected_dirs)
             return true;
     }
     return false;
+}
+
+bool is_generic_name(const QString& name)
+{
+    static const QStringList generic { QStringLiteral("games"), QStringLiteral("game"), QStringLiteral("pcgames"),
+        QStringLiteral("steam"), QStringLiteral("steamapps"), QStringLiteral("steamlibrary"), QStringLiteral("common"),
+        QStringLiteral("programfiles"), QStringLiteral("programfilesx86"), QStringLiteral("windows"), QStringLiteral("users"),
+        QStringLiteral("public"), QStringLiteral("download"), QStringLiteral("downloads"), QStringLiteral("documents"),
+        QStringLiteral("desktop"), QStringLiteral("bin"), QStringLiteral("binaries"), QStringLiteral("build"),
+        QStringLiteral("win"), QStringLiteral("win32"), QStringLiteral("win64"), QStringLiteral("x64"), QStringLiteral("x86"),
+        QStringLiteral("release"), QStringLiteral("retail"), QStringLiteral("roms"), QStringLiteral("pc") };
+    const QString n = plain(name);
+    return n.isEmpty() || generic.contains(n);
+}
+
+bool is_titled_folder(const QString& folder, const QString& title, const QStringList& other_game_folders)
+{
+    const QString d = clean(folder);
+    const QString name = plain(QFileInfo(d).fileName());
+    if (name.isEmpty() || is_generic_name(name) || name != plain(title))
+        return false;
+    for (const QString& other : other_game_folders) {
+        const QString o = clean(other);
+        if (o.compare(d, Qt::CaseInsensitive) == 0 || o.startsWith(d + QLatin1Char('/'), Qt::CaseInsensitive))
+            return false;
+    }
+    return true;
 }
 
 QString own_folder(const QStringList& files, const QStringList& protected_dirs)
