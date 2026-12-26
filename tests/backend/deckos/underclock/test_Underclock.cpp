@@ -289,7 +289,12 @@ void test_Underclock::script_runs()
     const auto run = [&](const uc::Profile* p) {
         put(dir.filePath(QStringLiteral("uc.sh")), uc::script(d, p, QStringLiteral("Test")));
         QProcess proc;
+        // --login gives Git's shell its PATH; dash (Linux) refuses it
+#ifdef Q_OS_WIN
         proc.start(sh, { QStringLiteral("--login"), dir.filePath(QStringLiteral("uc.sh")) });
+#else
+        proc.start(sh, { dir.filePath(QStringLiteral("uc.sh")) });
+#endif
         return proc.waitForFinished(20000) && proc.exitCode() == 0 && proc.readAllStandardError().isEmpty();
     };
     uc::Profile p;
