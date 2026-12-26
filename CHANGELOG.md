@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.5 — 2026-12-26
 **Immersive mode no longer freezes DeckOS, and underclocking is back with ClusterTune 1.5.**
 - **Immersive mode froze DeckOS:** turning it on made the interface wait for a background job that never ends. It no longer waits, for this or any other command it gives the AYN / Retroid service or root.
 - **Underclocking is back** (Settings › Underclocking, and the slider in Quick Access › Performance), now based on ClusterTune 1.5.0:
