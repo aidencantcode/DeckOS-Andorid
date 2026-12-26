@@ -20,6 +20,7 @@
 #include "providers/GameDataCache.h"
 #include "RaMatcher.h"
 #include "RomLibrary.h"
+#include "Storage.h"
 #include "Scraper.h"
 #include "Catalog.h"
 #include "model/gaming/Game.h"
@@ -28,6 +29,9 @@
 #include "Paths.h"
 #include "model/Api.h"
 #include "Log.h"
+#include "AppSettings.h"
+#include "providers/pegasus_playtime/PlaytimeStats.h"
+#include "utils/PathTools.h"
 
 #ifdef Q_OS_ANDROID
 #include <QtAndroidExtras/QAndroidJniObject>
@@ -68,6 +72,13 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
     // the in-game popup for GoldBerg achievements needs the running game's unlock files
     m_ingame->setGoldberg(m_goldberg);
     // a scan that changed system files reloads the library (from the cache for everything else)
+    // DECKOS: the SD card turned up after the library was read: read it again, then look for changes
+    connect(m_library, &RomLibrary::storageReady, this, [this]() {
+        if (storage::library_incomplete())
+            emit libraryRefreshRequested();
+        if (m_library->scanOnStart())
+            m_library->scanInBackground();
+    });
     connect(m_library, &RomLibrary::scanFinished, this, [this](int, int changed) {
         if (changed > 0)
             emit libraryRefreshRequested();
@@ -80,6 +91,8 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
     connect(qApp, &QGuiApplication::applicationStateChanged, m_updates, [this](Qt::ApplicationState s) {
         if (s == Qt::ApplicationActive)
             m_updates->onAppActive();
+        if (s == Qt::ApplicationActive)
+            takeOutsideSessions();
         // DECKOS: back from Android's uninstall dialog (Properties › Delete / Hide)
         if (s == Qt::ApplicationActive && m_refresh_on_return) {
             m_refresh_on_return = false;
@@ -237,9 +250,44 @@ bool DeckosApi::testHookTake()
     return first;
 }
 
+void DeckosApi::takeOutsideSessions()
+{
+    if (m_api->allGames()->entries().empty())
+        return; // being loaded: they wait in Java until onLibraryReady
+    const QVariantList sessions = m_ingame->takeOutsideSessions();
+    if (sessions.isEmpty())
+        return;
+    providers::playtime::PlaytimeStats* stats = nullptr;
+    for (const auto& provider : AppSettings::providers()) {
+        if (!stats)
+            stats = qobject_cast<providers::playtime::PlaytimeStats*>(provider.get());
+    }
+    if (!stats)
+        return;
+    QHash<QString, model::GameFile*> files;
+    for (model::Game* game : m_api->allGames()->entries()) {
+        for (model::GameFile* file : game->filesModel()->entries())
+            files.insert(file->hasUri() ? file->uri() : ::clean_abs_path(file->fileinfo()), file);
+    }
+    int added = 0;
+    for (const QVariant& v : sessions) {
+        const QVariantMap s = v.toMap();
+        model::GameFile* const file = files.value(s.value(QStringLiteral("key")).toString());
+        const qint64 seconds = s.value(QStringLiteral("seconds")).toLongLong();
+        if (!file || seconds <= 0 || seconds > 48 * 3600)
+            continue;
+        stats->addSession(file, QDateTime::fromSecsSinceEpoch(s.value(QStringLiteral("start")).toLongLong()), seconds);
+        added++;
+    }
+    Log::info(LOGMSG("Play time from outside DeckOS: %1 sessions").arg(added));
+    m_stats->invalidate();
+}
+
 void DeckosApi::onLibraryReady()
 {
     m_stats->invalidate();
+    m_ingame->writeGameIndex();
+    takeOutsideSessions();
     if (!m_started) {
         // first load of this run: look for new or removed ROMs in the background
         m_started = true;

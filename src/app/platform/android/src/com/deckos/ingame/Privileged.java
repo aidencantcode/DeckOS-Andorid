@@ -60,10 +60,24 @@ final class Privileged {
         return sAvailable;
     }
 
+    private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
+
     /// Runs one short shell command (fire-and-forget). False if it couldn't be sent.
+    /// From the interface's thread it is handed to a worker: PServer can hold the caller until the command
+    /// has finished, and `su` has to be started first - that froze Quick Access for seconds.
     static boolean run(String command) {
         if (command == null || command.isEmpty() || command.indexOf('\0') >= 0)
             return false;
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            if (!available())
+                return false;
+            WORK.execute(() -> runNow(command));
+            return true;
+        }
+        return runNow(command);
+    }
+
+    private static boolean runNow(String command) {
         if (!pserver())
             return runRoot(command);
         if (command.getBytes(StandardCharsets.UTF_8).length > MAX_COMMAND_BYTES) {
@@ -189,7 +203,8 @@ final class Privileged {
             return false;
         script.setReadable(true, false);
         script.setExecutable(true, false);
-        return run("cd " + quote(d.getAbsolutePath()) + " && sh " + quote(name));
+        // in the background of the privileged shell: a long script (a Wi-Fi scan) holds up nobody
+        return run("cd " + quote(d.getAbsolutePath()) + " && sh " + quote(name) + " >/dev/null 2>&1 &");
     }
 
     /// An empty, DeckOS-owned file the privileged shell can write output into.

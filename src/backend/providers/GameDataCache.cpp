@@ -42,7 +42,7 @@
 #include <QStringList>
 
 namespace {
-constexpr int CACHE_SCHEMA_VERSION = 1;
+constexpr int CACHE_SCHEMA_VERSION = 2; // DECKOS: 2 keeps URIs, slugs and extra fields
 
 QJsonArray string_list_to_json(const QStringList& values)
 {
@@ -196,6 +196,8 @@ QJsonObject collection_to_json(const model::Collection& collection)
     obj[QStringLiteral("common_launch_workdir")] = collection.commonLaunchWorkdir();
     obj[QStringLiteral("common_relative_basedir")] = collection.commonLaunchCmdBasedir();
     obj[QStringLiteral("assets")] = assets_to_json(collection.assets());
+    if (!collection.extraMap().isEmpty())
+        obj[QStringLiteral("extra")] = QJsonObject::fromVariantMap(collection.extraMap());
     return obj;
 }
 
@@ -218,6 +220,10 @@ QJsonObject game_to_json(const model::Game& game)
     obj[QStringLiteral("launch_workdir")] = game.launchWorkdir();
     obj[QStringLiteral("relative_basedir")] = game.launchCmdBasedir();
     obj[QStringLiteral("assets")] = assets_to_json(game.assets());
+    if (game.hasSlug())
+        obj[QStringLiteral("slug")] = game.slug();
+    if (!game.extraMap().isEmpty())
+        obj[QStringLiteral("extra")] = QJsonObject::fromVariantMap(game.extraMap());
 
     QJsonArray collection_names;
     if (game.collectionsModel()) {
@@ -290,7 +296,8 @@ QString GameDataCache::buildFingerprint(
 
 bool GameDataCache::load(
     providers::SearchContext& sctx,
-    const std::vector<providers::Provider*>& providers)
+    const std::vector<providers::Provider*>& providers,
+    bool stale_ok)
 {
     const QString expected_fingerprint = buildFingerprint(sctx, providers);
     QFile file(cacheFilePath());
@@ -301,7 +308,7 @@ bool GameDataCache::load(
     const QJsonObject root = doc.object();
     if (root.value(QStringLiteral("schema")).toInt() != CACHE_SCHEMA_VERSION)
         return false;
-    if (root.value(QStringLiteral("fingerprint")).toString() != expected_fingerprint){
+    if (root.value(QStringLiteral("fingerprint")).toString() != expected_fingerprint && !stale_ok) {
         Log::info(LOGMSG("Ignoring game index cache: fingerprint mismatch"));
         return false;
     }
@@ -322,6 +329,7 @@ bool GameDataCache::load(
         collection->setCommonLaunchWorkdir(obj.value(QStringLiteral("common_launch_workdir")).toString());
         collection->setCommonLaunchCmdBasedir(obj.value(QStringLiteral("common_relative_basedir")).toString());
         assets_from_json(collection->assetsMut(), obj.value(QStringLiteral("assets")));
+        collection->extraMapMut() = obj.value(QStringLiteral("extra")).toObject().toVariantMap();
     }
 
     const QJsonArray games = root.value(QStringLiteral("games")).toArray();
@@ -348,6 +356,9 @@ bool GameDataCache::load(
         game->setLaunchWorkdir(obj.value(QStringLiteral("launch_workdir")).toString());
         game->setLaunchCmdBasedir(obj.value(QStringLiteral("relative_basedir")).toString());
         assets_from_json(game->assetsMut(), obj.value(QStringLiteral("assets")));
+        if (obj.contains(QStringLiteral("slug")))
+            game->setSlug(obj.value(QStringLiteral("slug")).toString());
+        game->extraMapMut() = obj.value(QStringLiteral("extra")).toObject().toVariantMap();
 
         const QStringList collection_names = json_to_string_list(obj.value(QStringLiteral("collections")));
         for (const QString& collection_name : collection_names) {
@@ -363,10 +374,13 @@ bool GameDataCache::load(
             const QString uri = file_obj.value(QStringLiteral("uri")).toString();
             const QString path = file_obj.value(QStringLiteral("path")).toString();
             model::GameFile* game_file = nullptr;
-            if (!path.isEmpty())
-                game_file = sctx.game_add_filepath(*game, path);
-            else if (!uri.isEmpty())
+            // DECKOS: the URI first. An Android app ("android:com.example") also has a path made from it;
+            // loaded as a plain file it had another key, so the user's collections, hidden apps, edits
+            // and play time didn't find it on starts from the cache.
+            if (!uri.isEmpty())
                 game_file = sctx.game_add_uri(*game, uri);
+            else if (!path.isEmpty())
+                game_file = sctx.game_add_filepath(*game, path);
 
             if (game_file)
                 game_file->setName(file_obj.value(QStringLiteral("name")).toString());
@@ -378,14 +392,15 @@ bool GameDataCache::load(
 }
 
 void GameDataCache::save(
-    const providers::SearchContext& sctx,
-    const std::vector<providers::Provider*>& providers,
+    const providers::SearchContext&,
+    const std::vector<providers::Provider*>&,
     const std::vector<model::Collection*>& collections,
-    const std::vector<model::Game*>& games)
+    const std::vector<model::Game*>& games,
+    const QString& fingerprint)
 {
     QJsonObject root;
     root[QStringLiteral("schema")] = CACHE_SCHEMA_VERSION;
-    root[QStringLiteral("fingerprint")] = buildFingerprint(sctx, providers);
+    root[QStringLiteral("fingerprint")] = fingerprint;
 
     QJsonArray collection_array;
     for (const model::Collection* collection : collections) {

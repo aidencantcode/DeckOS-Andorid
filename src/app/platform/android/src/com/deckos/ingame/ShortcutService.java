@@ -78,6 +78,12 @@ public class ShortcutService extends AccessibilityService {
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        // the PC keyboard is up: B / Start close it, R3 is the mouse button; the rest goes to the game
+        if (PcKeyboard.showing() && fromController(e)
+            && PcKeyboard.onButton(k, e.getAction() == KeyEvent.ACTION_DOWN)) {
+            held.remove(k);
+            return true;
+        }
         if (e.getAction() == KeyEvent.ACTION_UP) {
             held.remove(k);
             if (swallowUp == k) { swallowUp = 0; return true; }
@@ -103,6 +109,46 @@ public class ShortcutService extends AccessibilityService {
         if (e.getRepeatCount() == 0)
             held.put(k, e.getEventTime());
         return false;
+    }
+
+    /// not a key DeckOS's own PC keyboard pressed (Esc, arrows...)
+    private static boolean fromController(KeyEvent e) {
+        return KeyEvent.isGamepadButton(e.getKeyCode()) || (e.getDevice() != null && !e.getDevice().isVirtual());
+    }
+
+    // --- the right stick, for the PC keyboard's mouse (Android 14+) ---------------------------------------
+    // From Android 14 an accessibility service can take the controller's sticks. They go to DeckOS instead of
+    // the game meanwhile, so the camera doesn't turn along with the pointer. Older versions: InputHelper.
+
+    private static volatile boolean sHearsStick = false;
+
+    static boolean hearsStick() { return sHearsStick; }
+
+    void hearStick(boolean on) {
+        sHearsStick = false;
+        if (android.os.Build.VERSION.SDK_INT < 34)
+            return;
+        try {
+            android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
+            info.getClass().getMethod("setMotionEventSources", int.class) // (DeckOS is built against Android 11)
+                .invoke(info, on ? android.view.InputDevice.SOURCE_JOYSTICK : 0);
+            setServiceInfo(info);
+            sHearsStick = on;
+        }
+        catch (Exception e) {
+            android.util.Log.w(Session.TAG, "right stick: " + e);
+        }
+    }
+
+    /// Android 14+ calls this (no @Override: Android 11's class doesn't have it)
+    public void onMotionEvent(android.view.MotionEvent e) {
+        if (!PcKeyboard.showing())
+            return;
+        android.view.InputDevice d = e.getDevice();
+        // Z / RZ is the right stick on every controller Android knows; RX / RY where those are missing
+        boolean z = d == null || d.getMotionRange(android.view.MotionEvent.AXIS_Z, e.getSource()) != null;
+        PcKeyboard.onServiceStick(e.getAxisValue(z ? android.view.MotionEvent.AXIS_Z : android.view.MotionEvent.AXIS_RX),
+                                  e.getAxisValue(z ? android.view.MotionEvent.AXIS_RZ : android.view.MotionEvent.AXIS_RY));
     }
 
     private boolean isHeld(int button, KeyEvent now) {
@@ -133,7 +179,10 @@ public class ShortcutService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event != null && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.getPackageName() != null)
+        {
             Session.onForegroundPackage(event.getPackageName().toString());
+            OutsideApp.onWindow(event.getPackageName().toString());
+        }
     }
 
     @Override

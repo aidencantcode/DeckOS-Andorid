@@ -177,6 +177,8 @@ signals:
     void busyChanged();
     void settingsChanged();
     void installsChanged();
+    /// the percentages of players arrived for a list achievements() already gave out
+    void ratesReady();
     /// a game's GoldBerg state changed (installed, removed, folder set...)
     void gameChanged(QObject* game);
     /// an install / removal finished: ok, a sentence for the user
@@ -233,6 +235,11 @@ private:
     void enqueue(std::function<void()> job);
     void jobDone();
     void rewatch();
+    /// DECKOS 0.2.4: "77.0% of players have this achievement": Steam's public numbers (no key), kept for a
+    /// week in <config>/deckos/steam-rates. API name (lower case) -> percent; {} until they are there
+    QHash<QString, float> rates(quint32 appid);
+    QHash<quint32, QHash<QString, float>> m_rates;
+    QSet<quint32> m_rates_asked;
     void poll();
 };
 

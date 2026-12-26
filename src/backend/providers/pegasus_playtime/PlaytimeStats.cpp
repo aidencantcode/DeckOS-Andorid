@@ -19,6 +19,7 @@
 
 #include "Log.h"
 #include "Paths.h"
+#include "deckos/GameFiles.h" // DECKOS
 #include "model/gaming/Game.h"
 #include "model/gaming/GameFile.h"
 #include "providers/SearchContext.h"
@@ -234,8 +235,21 @@ Provider& PlaytimeStats::run(SearchContext& sctx)
 
     QMutexLocker lock(&m_queue_guard);
 
+    // DECKOS: games that were removed and came back at another place or under another file name
+    QStringList library_paths;
+    for (const auto& entry : sctx.current_filepath_to_entry_map()) {
+        if (!entry.second->hasUri())
+            library_paths << entry.first;
+    }
+    const deckos::gamefiles::PlayHistoryMatch history(library_paths);
+    QHash<QString, QString> moved; // old path -> path now ("" = none)
+
     while (query.next()) {
-        const QString path = query.value(0).toString();
+        QString path = query.value(0).toString();
+        // DECKOS: written by starts from the game index cache before 0.2.4: "/android:<package>"
+        const int android_at = path.indexOf(QLatin1String("/android:"));
+        if (android_at >= 0)
+            path = path.mid(android_at + 1);
         const qint64 start_epoch = query.value(1).toLongLong();
         const qint64 duration = query.value(2).toLongLong();
 
@@ -256,6 +270,13 @@ Provider& PlaytimeStats::run(SearchContext& sctx)
                 // schedule a data migration if path is being used for a URI game
                 if (game_ptr && game_ptr->hasUri())
                     m_pending_migrations.emplace_back(game_ptr);
+            }
+            if (!game_ptr) { // DECKOS
+                if (!moved.contains(path))
+                    moved.insert(path, history.find(path));
+                const QString now_at = moved.value(path);
+                if (!now_at.isEmpty())
+                    game_ptr = sctx.gamefile_by_filepath(now_at);
             }
             if (game_ptr)
                 update_stats(stat_map_gamefile[game_ptr]);
@@ -293,6 +314,15 @@ namespace { std::atomic<qint64> g_next_duration { -1 }; } // DECKOS
 void PlaytimeStats::setNextDuration(qint64 seconds)
 {
     g_next_duration = seconds;
+}
+
+void PlaytimeStats::addSession(model::GameFile* const gamefile, const QDateTime& start, qint64 seconds)
+{
+    Q_ASSERT(gamefile);
+    QMutexLocker lock(&m_queue_guard);
+    m_pending_tasks.emplace_back(gamefile, start, seconds);
+    if (m_active_tasks.empty() && m_active_migrations.empty())
+        start_processing();
 }
 
 void PlaytimeStats::onGameFinished(model::GameFile* const gamefile)

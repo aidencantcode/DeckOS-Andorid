@@ -3,6 +3,7 @@
 
 #include "LibraryStats.h"
 
+#include "GameFiles.h"
 #include "Log.h"
 #include "Paths.h"
 #include "model/Api.h"
@@ -16,6 +17,7 @@
 #include <QDate>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QSet>
 #include <QHash>
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -136,6 +138,27 @@ QVariantList LibraryStats::readWeek() const
         return {};
 
     // keys -> games (a game's files by their clean path or URI, as PlaytimeStats writes them)
+    // DECKOS: first, history of games that came back at another place, as PlaytimeStats::run does
+    QStringList library_paths;
+    for (model::Game* g : m_api->allGames()->entries()) {
+        for (model::GameFile* f : g->filesModel()->entries())
+            if (f->uri().isEmpty()) library_paths << ::clean_abs_path(f->fileinfo());
+    }
+    const QSet<QString> known(library_paths.cbegin(), library_paths.cend());
+    const gamefiles::PlayHistoryMatch history(library_paths);
+    const QStringList keys = per_key.keys();
+    for (const QString& key : keys) {
+        const int android_at = key.indexOf(QLatin1String("/android:"));
+        const QString now_at = android_at >= 0 ? key.mid(android_at + 1)
+                             : known.contains(key) ? QString() : history.find(key);
+        if (now_at.isEmpty())
+            continue;
+        const auto part = per_key.take(key);
+        auto& sum = per_key[now_at];
+        sum.first += part.first;
+        sum.second += part.second;
+    }
+
     QHash<model::Game*, QPair<qint64, int>> per_game;
     for (model::Game* g : m_api->allGames()->entries()) {
         for (model::GameFile* f : g->filesModel()->entries()) {

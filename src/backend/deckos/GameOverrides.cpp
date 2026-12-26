@@ -209,6 +209,21 @@ void GameOverrides::load_locked()
         return;
     }
     m_data = doc.object();
+    // DECKOS: before 0.2.4 a start from the game index cache stored Android apps as files
+    for (const QString& key : m_data.keys()) {
+        const QString fixed = fixedKey(key);
+        if (fixed == key)
+            continue;
+        if (!m_data.contains(fixed))
+            m_data.insert(fixed, m_data.value(key));
+        m_data.remove(key);
+    }
+}
+
+QString GameOverrides::fixedKey(const QString& key)
+{
+    static const QString wrong = QStringLiteral("file:android:");
+    return key.startsWith(wrong) ? QStringLiteral("uri:android:") + key.mid(wrong.size()) : key;
 }
 
 void GameOverrides::save_locked() const

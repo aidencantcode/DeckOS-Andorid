@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <QMultiHash>
 #include <QString>
 #include <QStringList>
 
@@ -31,6 +32,21 @@ bool is_titled_folder(const QString& folder, const QString& title, const QString
 
 /// folder names a shortcut's path has that say nothing about the game ("Games", "x64", "steamapps"...)
 bool is_generic_name(const QString& name);
+
+/// Play time of games that were removed and came back: a play history entry (`key`: a file's path) whose
+/// file isn't in the library any more belongs to the one game that has the same file somewhere else, or
+/// the same game under another file name (region or version tags, another file type) in the same system's
+/// folder. "" when none or more than one fits, or while the old file still exists.
+class PlayHistoryMatch {
+public:
+    /// `paths`: every game file in the library
+    explicit PlayHistoryMatch(const QStringList& paths);
+    QString find(const QString& key) const;
+
+private:
+    QMultiHash<QString, QString> m_by_name;  // file name -> path
+    QMultiHash<QString, QString> m_by_title; // folder + clean title -> path
+};
 
 /// home, the phone's storage and their Downloads / Documents / Pictures... folders
 QStringList common_protected();

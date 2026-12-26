@@ -20,6 +20,7 @@ HEADERS += \
     $$PWD/Permissions.h \
     $$PWD/RaMatcher.h \
     $$PWD/RomLibrary.h \
+    $$PWD/Storage.h \
     $$PWD/Scraper.h \
     $$PWD/Trophies.h \
     $$PWD/Updates.h \
@@ -42,6 +43,7 @@ SOURCES += \
     $$PWD/Permissions.cpp \
     $$PWD/RaMatcher.cpp \
     $$PWD/RomLibrary.cpp \
+    $$PWD/Storage.cpp \
     $$PWD/Scraper.cpp \
     $$PWD/Trophies.cpp \
     $$PWD/Updates.cpp \

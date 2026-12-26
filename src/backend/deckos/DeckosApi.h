@@ -121,6 +121,8 @@ public:
     UserCollections* collections() const { return m_collections; }
 
     void onLibraryReady();
+    /// DECKOS: play time of library games that ran outside DeckOS
+    void takeOutsideSessions();
     /// a game is about to start (before the launcher): hands it to the in-game layer
     void onGameLaunching(const model::GameFile* file);
 

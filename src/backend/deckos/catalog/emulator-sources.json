@@ -32,6 +32,7 @@
         { "package": "com.sbro.emucorev", "name": "EmuCoreV", "github": "sashkinbro/EmuCoreV", "asset": "^EmuCoreV\\.v[0-9.]+\\.apk$", "systems": ["PS Vita"] },
 
         { "package": "org.mupen64plusae.turnip.pwnedbygary", "name": "Mupen64Plus AE Turnip", "github": "pwnedbygary/mupen64plus-ae-turnip", "asset": "-release\\.apk$", "systems": ["N64"] },
+        { "package": "com.joeysretro.joey64", "name": "Joey64", "github": "JoeysRetroHandhelds/Joey64", "asset": "^Joey64-[0-9.]+\\.apk$", "systems": ["N64"] },
         { "package": "io.github.gopher64.gopher64", "name": "gopher64", "github": "gopher64/gopher64", "asset": "android\\.apk$", "systems": ["N64"] },
         { "package": "org.mupen64plusae.v3.fzurita.pro", "name": "M64Plus FZ Pro", "systems": ["N64"],
           "page": "https://play.google.com/store/apps/details?id=org.mupen64plusae.v3.fzurita.pro" },

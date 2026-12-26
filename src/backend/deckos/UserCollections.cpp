@@ -150,7 +150,7 @@ void UserCollections::load()
     }
     for (const QJsonValue& v : root.value(QStringLiteral("hiddenGames")).toArray()) {
         const QJsonObject o = v.toObject();
-        const QString key = o.value(QStringLiteral("key")).toString();
+        const QString key = GameOverrides::fixedKey(o.value(QStringLiteral("key")).toString());
         if (!key.isEmpty())
             m_hidden_games.push_back({ key, o.value(QStringLiteral("title")).toString(), o.value(QStringLiteral("collection")).toString() });
     }
@@ -179,7 +179,7 @@ void UserCollections::load()
             existing = &m_entries.back();
         }
         for (const QJsonValue& key : obj.value(QStringLiteral("games")).toArray()) {
-            const QString k = key.toString();
+            const QString k = GameOverrides::fixedKey(key.toString());
             if (!k.isEmpty() && !existing->keys.contains(k))
                 existing->keys.append(k);
         }

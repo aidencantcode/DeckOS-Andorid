@@ -33,21 +33,28 @@ class SearchContext;
 
 class GameDataCache {
 public:
+    /// DECKOS: `stale_ok`: also when it is out of date (a ROM folder is missing: the last whole library
+    /// is better than one with holes)
     static bool load(
         providers::SearchContext&,
-        const std::vector<providers::Provider*>&);
+        const std::vector<providers::Provider*>&,
+        bool stale_ok = false);
 
     static void save(
         const providers::SearchContext&,
         const std::vector<providers::Provider*>&,
         const std::vector<model::Collection*>&,
-        const std::vector<model::Game*>&);
+        const std::vector<model::Game*>&,
+        const QString& fingerprint);
+
+    /// DECKOS: what the library is made from. Taken before a scan, so files that change while it runs
+    /// make the saved cache out of date instead of hiding the change.
+    static QString buildFingerprint(
+        const providers::SearchContext&,
+        const std::vector<providers::Provider*>&);
 
     static void clear();
 
 private:
     static QString cacheFilePath();
-    static QString buildFingerprint(
-        const providers::SearchContext&,
-        const std::vector<providers::Provider*>&);
 };

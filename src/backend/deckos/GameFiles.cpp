@@ -208,5 +208,75 @@ QString own_folder(const QStringList& files, const QStringList& protected_dirs)
     return dir;
 }
 
+namespace {
+// "/roms/snes/Chrono Trigger (USA) [!].sfc" -> "snes/chrono trigger"; a game in its own folder
+// ("psx/Final Fantasy VII/disc.m3u") goes by that folder's parent as well
+QString title_key(const QString& path)
+{
+    static const QRegularExpression tags(QStringLiteral("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]"));
+    const QFileInfo info(path);
+    QString title = info.completeBaseName().toLower();
+    title.remove(tags);
+    title = title.trimmed();
+    if (title.isEmpty() || is_generic_name(title))
+        return {};
+    return info.dir().dirName().toLower() + QLatin1Char('/') + title;
+}
+
+// how many folders above the file have the same names
+int shared_folders(const QString& a, const QString& b)
+{
+    const QStringList pa = a.toLower().split(QLatin1Char('/'));
+    const QStringList pb = b.toLower().split(QLatin1Char('/'));
+    int n = 0;
+    while (n + 1 < pa.size() && n + 1 < pb.size() && pa.at(pa.size() - 2 - n) == pb.at(pb.size() - 2 - n))
+        n++;
+    return n;
+}
+} // namespace
+
+PlayHistoryMatch::PlayHistoryMatch(const QStringList& paths)
+{
+    for (const QString& path : paths) {
+        m_by_name.insert(QFileInfo(path).fileName().toLower(), path);
+        const QString title = title_key(path);
+        if (!title.isEmpty())
+            m_by_title.insert(title, path);
+    }
+}
+
+QString PlayHistoryMatch::find(const QString& key) const
+{
+    if (key.isEmpty() || !key.contains(QLatin1Char('/')) || QFileInfo::exists(key))
+        return {};
+    const QFileInfo info(key);
+
+    const QStringList same_name = m_by_name.values(info.fileName().toLower());
+    QString best;
+    int best_shared = -1;
+    bool tie = false;
+    for (const QString& path : same_name) {
+        const int shared = shared_folders(key, path);
+        if (shared > best_shared) {
+            best = path;
+            best_shared = shared;
+            tie = false;
+        }
+        else if (shared == best_shared) {
+            tie = true;
+        }
+    }
+    // "main.nup", "eboot.bin", "1.iso": the name alone says nothing, its folder has to be the same one
+    const QString stem = info.completeBaseName();
+    const bool vague = is_generic_name(stem) || stem.size() < 4;
+    if (!best.isEmpty() && !tie && (best_shared > 0 || !vague))
+        return best;
+    if (!same_name.isEmpty())
+        return {};
+
+    const QStringList same_title = m_by_title.values(title_key(key));
+    return same_title.size() == 1 ? same_title.first() : QString();
+}
+
 } // namespace gamefiles
 } // namespace deckos

@@ -5,6 +5,7 @@
 
 #include "Catalog.h"
 #include "RaMatcher.h"
+#include "Storage.h"
 #include "Log.h"
 #include "Paths.h"
 #include "model/gaming/Collection.h"
@@ -291,7 +292,53 @@ RomLibrary::RomLibrary(QObject* parent)
     connect(&m_watcher, &QFutureWatcher<std::vector<ScannedSystem>>::finished, this, &RomLibrary::onScanDone);
     m_progress_timer.setInterval(120);
     connect(&m_progress_timer, &QTimer::timeout, this, &RomLibrary::pollProgress);
+    m_storage_timer.setInterval(3000);
+    connect(&m_storage_timer, &QTimer::timeout, this, &RomLibrary::checkStorage);
     load();
+    watchStorage();
+}
+
+void RomLibrary::watchStorage()
+{
+    // only folders that gave games: one that never did has nothing to lose
+    QStringList known;
+    for (const auto& entry : m_systems) {
+        if (entry.second.games > 0)
+            known << entry.second.folders << entry.second.links;
+    }
+    QStringList watched;
+    for (const QString& root : m_rom_folders) {
+        if (std::any_of(known.cbegin(), known.cend(), [&root](const QString& dir) { return storage::is_inside(dir, { root }); }))
+            watched << root;
+    }
+    for (const auto& entry : m_systems) {
+        if (entry.second.games > 0)
+            watched << entry.second.links;
+    }
+    watched.removeAll(QStringLiteral("-")); // "no folder picked"
+    storage::set_library_folders(watched);
+    checkStorage();
+}
+
+void RomLibrary::checkStorage()
+{
+    const QStringList missing = storage::missing_library_folders();
+    const bool back = std::any_of(m_storage_missing.cbegin(), m_storage_missing.cend(),
+        [&missing](const QString& dir) { return !missing.contains(dir) && QFileInfo(dir).isDir(); });
+    if (missing != m_storage_missing) {
+        if (!missing.isEmpty())
+            Log::warning(LOGTAG, LOGMSG("ROM folders not available right now (SD card?), their games are kept: %1")
+                .arg(missing.join(QStringLiteral(", "))));
+        m_storage_missing = missing;
+    }
+    if (missing.isEmpty())
+        m_storage_timer.stop();
+    else if (!m_storage_timer.isActive())
+        m_storage_timer.start();
+    if (back) {
+        Log::info(LOGTAG, LOGMSG("A ROM folder is back"));
+        emit storageReady();
+    }
 }
 
 void RomLibrary::pollProgress()
@@ -427,6 +474,7 @@ void RomLibrary::addRomFolder(const QString& path)
         return;
     m_rom_folders << clean;
     save();
+    watchStorage();
     emit romFoldersChanged();
     scan();
 }
@@ -436,6 +484,7 @@ void RomLibrary::removeRomFolder(const QString& path)
     if (!m_rom_folders.removeAll(path))
         return;
     save();
+    watchStorage();
     emit romFoldersChanged();
     scan(); // drops the systems that were only in that folder
 }
@@ -1047,7 +1096,13 @@ void RomLibrary::startScan(const QStringList& system_ids, bool foreground)
     std::shared_ptr<ScanProgress> progress = m_scan_progress;
     const Catalog* catalog = &Catalog::instance(); // (kept alive while the user edits systems)
     m_watcher.setFuture(QtConcurrent::run([catalog, roots, scope, links, progress, depths]() {
-        return scan_rom_folders(*catalog, roots, scope, links, progress.get(), depths);
+        // DECKOS: before and after, a card can come or go in the middle of it
+        QStringList missing = storage::missing_library_folders();
+        auto found = scan_rom_folders(*catalog, roots, scope, links, progress.get(), depths);
+        missing << storage::missing_library_folders();
+        QMutexLocker locker(&progress->lock);
+        progress->missing = missing;
+        return found;
     }));
 }
 
@@ -1221,6 +1276,20 @@ void RomLibrary::onScanDone()
     m_progress_timer.stop();
     pollProgress();
     const bool cancelled = m_scan_progress && m_scan_progress->cancel.load();
+    QStringList missing;
+    if (m_scan_progress) {
+        QMutexLocker locker(&m_scan_progress->lock);
+        missing = m_scan_progress->missing;
+    }
+    // DECKOS: a system with games on a card that isn't there keeps its file and its games. It used to be
+    // removed from the library, and its collection was gone until a later start found the card in time.
+    const auto held = [&missing, this](const QString& id) {
+        const auto it = m_systems.find(id);
+        if (missing.isEmpty() || it == m_systems.cend())
+            return false;
+        const QStringList folders = it->second.folders + it->second.links;
+        return std::any_of(folders.cbegin(), folders.cend(), [&missing](const QString& dir) { return storage::is_inside(dir, missing); });
+    };
     m_scan_progress.reset();
     if (cancelled) { // nothing it found is used: every system file stays as it was
         m_scanning = false;
@@ -1240,6 +1309,10 @@ void RomLibrary::onScanDone()
         if (!sys)
             continue;
         seen.insert(result.id);
+        if (held(result.id)) {
+            games += m_systems[result.id].games;
+            continue;
+        }
         SystemState& st = m_systems[result.id];
         st.games = result.files.size();
         st.folders = result.folders;
@@ -1254,6 +1327,10 @@ void RomLibrary::onScanDone()
             continue;
         if (!m_running_scope.isEmpty() && !m_running_scope.contains(entry.first))
             continue;
+        if (held(entry.first)) {
+            games += entry.second.games;
+            continue;
+        }
         entry.second.games = 0;
         entry.second.folders.clear();
         const CatalogSystem* sys = catalog.byId(entry.first);
@@ -1262,6 +1339,7 @@ void RomLibrary::onScanDone()
     }
 
     save();
+    watchStorage();
     m_scanning = false;
     const bool foreground = m_foreground;
     m_foreground = false;

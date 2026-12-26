@@ -5,9 +5,9 @@
 //
 // Top bar (bell, Wi-Fi, battery, clock, avatar), a "now playing" strip with the play time and battery
 // time left, the icon rail on the left and the tab content:
-//   Notifications, Achievements (RetroAchievements), Friends, Quick Settings (brightness, Wi-Fi,
-//   Bluetooth), Performance (overlay level, AYN / Retroid performance mode, fan), Music,
-//   Overlay settings (scale, keep running, controller shortcut, frame rate, position), Help, Keyboard.
+//   Notifications, Achievements (RetroAchievements, or GoldBerg for a Steam game), Friends, Quick Settings
+//   (Wi-Fi, Bluetooth), Performance (brightness, overlay level, AYN / Retroid performance mode, fan), Music,
+//   Overlay settings (scale, keep running, controller shortcut, frame rate, position), PC keyboard.
 // Controller: D-pad moves, A selects, B closes, L1/R1 switch tabs. Sizes are Steam Deck pixels
 // (screen height / 800) times the overlay scale, which can be changed live from the Overlay tab.
 
@@ -18,8 +18,6 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.AudioManager;
-import android.net.ConnectivityManager;
-import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -62,11 +60,11 @@ final class QuickAccessPanel extends FrameLayout {
 
     private static final int[] TAB_ICONS = {
         R.drawable.deckos_ic_bell, R.drawable.deckos_ic_star, R.drawable.deckos_ic_friends, R.drawable.deckos_ic_gear,
-        R.drawable.deckos_ic_battery, R.drawable.deckos_ic_music, R.drawable.deckos_ic_tune, R.drawable.deckos_ic_help,
+        R.drawable.deckos_ic_battery, R.drawable.deckos_ic_music, R.drawable.deckos_ic_tune,
         R.drawable.deckos_ic_keyboard,
     };
     private static final int TAB_NOTIFICATIONS = 0, TAB_ACHIEVEMENTS = 1, TAB_FRIENDS = 2, TAB_SETTINGS = 3,
-                             TAB_PERFORMANCE = 4, TAB_MUSIC = 5, TAB_OVERLAY = 6, TAB_HELP = 7, TAB_KEYBOARD = 8;
+                             TAB_PERFORMANCE = 4, TAB_MUSIC = 5, TAB_OVERLAY = 6, TAB_KEYBOARD = 7;
 
     static final int[] SCALES = { 75, 90, 100, 110, 125, 150, 175, 200 };
     private static final String[] SCALE_LABELS = { "75%", "90%", "100%", "110%", "125%", "150%", "175%", "200%" };
@@ -103,10 +101,18 @@ final class QuickAccessPanel extends FrameLayout {
     private long raFetchedAt = 0;
     private boolean raLoading = false;
 
-    // Quick Settings drawers
-    private boolean wifiOpen = false, btOpen = false, wifiScanning = false;
+    // Quick Settings drawers: each list has a box of its own, filled again as answers come in, so the rest
+    // of the tab (and the controller's place in it) stays as it is
+    private boolean wifiOpen = false, btOpen = false, wifiScanning = false, btLooking = false;
     private List<QuickControls.Network> wifiNetworks = null;
-    private String wifiConnected = "";
+    private List<QuickControls.Device> btDevices = null;
+    private QuickControls.BluetoothSearch btSearch;
+    private LinearLayout wifiBox, btBox;
+    private TextView wifiState;
+    private String joining = "", joinNote = "", askPassword = "";
+
+    private int builtTab = -1;                                 // the tab whose content is on screen
+    private final int[] lastRow = new int[TAB_ICONS.length];   // per tab: where the controller was in it
 
 
     QuickAccessPanel(Context ctx, Host host) {
@@ -117,6 +123,7 @@ final class QuickAccessPanel extends FrameLayout {
         localStats = new Stats(ctx);
         setOnClickListener(v -> close()); // a tap beside the panel closes it, like on the Deck
         noFocus(this);
+        QuickControls.refresh(ctx, null);
         build(TAB_PERFORMANCE); // always opens on Performance, like the Deck's "..." button
     }
 
@@ -153,7 +160,7 @@ final class QuickAccessPanel extends FrameLayout {
         plp.gravity = Gravity.END;
         addView(panel, plp);
 
-        tab = -1;
+        tab = builtTab = -1;
         selectTab(startTab, true);
     }
 
@@ -169,7 +176,8 @@ final class QuickAccessPanel extends FrameLayout {
 
     void open() {
         panel.setTranslationX(panelWidth);
-        panel.animate().translationX(0).setDuration(170).start();
+        panel.animate().translationX(0).setDuration(190)
+             .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).withLayer().start();
         resume();
         // in an overlay window the focus can only be taken once the panel is attached
         // FromTouch: opened by a tap (the notification), Android is in touch mode, where a plain
@@ -186,6 +194,7 @@ final class QuickAccessPanel extends FrameLayout {
     void pause() {
         running = false;
         handler.removeCallbacks(ticker);
+        stopBluetoothSearch();
     }
 
     void close() {
@@ -193,7 +202,7 @@ final class QuickAccessPanel extends FrameLayout {
             return;
         closing = true;
         pause();
-        panel.animate().translationX(panelWidth).setDuration(140).withEndAction(host::dismiss).start();
+        panel.animate().translationX(panelWidth).setDuration(140).withLayer().withEndAction(host::dismiss).start();
     }
 
     private void launch(Intent i) {
@@ -202,12 +211,17 @@ final class QuickAccessPanel extends FrameLayout {
         host.launch(i);
     }
 
-    private void returnToDeckOS() {
-        Intent i = getContext().getPackageManager().getLaunchIntentForPackage(getContext().getPackageName());
-        if (i != null) {
-            i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            launch(i);
-        }
+    /// the PC keyboard instead of this menu (the game goes on)
+    private void openKeyboard() {
+        if (closing || !PcKeyboard.possible())
+            return;
+        closing = true;
+        pause();
+        final Context app = getContext().getApplicationContext();
+        panel.animate().translationX(panelWidth).setDuration(140).withLayer().withEndAction(() -> {
+            host.dismiss();
+            handler.postDelayed(() -> PcKeyboard.show(app), 120); // once the game has the screen again
+        }).start();
     }
 
 
@@ -277,6 +291,7 @@ final class QuickAccessPanel extends FrameLayout {
                     if (f != null && inside(f, content) && !(f instanceof LevelSlider) && !(f instanceof ValueSlider)) {
                         View next = FocusFinder.getInstance().findNextFocus(panel, f, View.FOCUS_LEFT);
                         if (next == null || !inside(next, content)) {
+                            lastRow[tab] = Math.max(0, content.getFocusables(View.FOCUS_DOWN).indexOf(f));
                             railItems[tab].requestFocus();
                             return true;
                         }
@@ -284,13 +299,12 @@ final class QuickAccessPanel extends FrameLayout {
                 }
                 break;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                // from the rail, RIGHT goes to the tab's first option - not whichever is level with the icon
-                // (from the Performance icon that was halfway down the tab)
+                // from the rail, RIGHT goes to where the controller was in this tab, at first its first option -
+                // not whichever is level with the icon (from the Performance icon that was halfway down)
                 if (down) {
                     View f = findFocus();
                     if (f != null && isRailItem(f)) {
-                        View first = firstFocusable(content);
-                        if (first != null) first.requestFocus();
+                        enterContent();
                         return true;
                     }
                 }
@@ -384,7 +398,8 @@ final class QuickAccessPanel extends FrameLayout {
         ImageView pad = ui.icon(R.drawable.deckos_ic_gamepad, 22, Ui.BLUE);
         strip.addView(pad, ui.margins((LinearLayout.LayoutParams) pad.getLayoutParams(), 0, 0, 10, 0));
         LinearLayout texts = ui.column();
-        TextView title = ui.text(Session.hasGame() ? Session.title : "DeckOS", 15, Ui.TEXT, true);
+        TextView title = ui.text(playingTitle(), 15, Ui.TEXT, true);
+        nowTitle = title;
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(title);
@@ -394,11 +409,32 @@ final class QuickAccessPanel extends FrameLayout {
         strip.addView(texts, Ui.weight());
         // Exit game, like the Deck's (also Y): asks first, then closes the emulator (GameExit)
         if (GameExit.possible()) {
-            exitButton = ui.button("Exit game", v -> askExit());
+            exitButton = ui.button(exitLabel(), v -> askExit());
             exitButton.setPadding(ui.px(12), ui.px(6), ui.px(12), ui.px(6));
             strip.addView(exitButton, ui.margins(Ui.wrap(), 10, 0, 0, 0));
         }
         return strip;
+    }
+
+    private TextView nowTitle;
+
+    private static String playingTitle() {
+        return Session.hasGame() ? Session.title : OutsideApp.present() ? OutsideApp.title() : "DeckOS";
+    }
+
+    /// a game, or just an app that was opened outside DeckOS
+    private static boolean isGame() { return Session.hasGame() || OutsideApp.isLibraryGame(); }
+    private static String exitLabel() { return isGame() ? "Exit game" : "Quit app"; }
+
+    /// OutsideApp found out what is in front, or which game it is: the strip, the footer and the tab again
+    private void onOutsideChanged() {
+        if (!running || closing || exitDialog != null || Session.hasGame()) return;
+        View had = findFocus();
+        int row = had != null && inside(had, content) ? content.getFocusables(View.FOCUS_DOWN).indexOf(had) : -1;
+        int keep = tab;
+        build(keep);
+        if (row >= 0) { lastRow[keep] = row; enterContent(); }
+        tick();
     }
 
     // --- exit game --------------------------------------------------------------------------------
@@ -413,14 +449,14 @@ final class QuickAccessPanel extends FrameLayout {
         LinearLayout card = ui.column();
         card.setBackground(Ui.rect(Ui.CARD, ui.px(6)));
         card.setPadding(ui.px(18), ui.px(16), ui.px(18), ui.px(16));
-        TextView head = ui.text("Exit game?", 19, Ui.TEXT, true);
+        TextView head = ui.text(isGame() ? "Exit game?" : "Quit app?", 19, Ui.TEXT, true);
         card.addView(head, ui.margins(Ui.fill(), 0, 0, 0, 8));
-        TextView msg = ui.text("\"" + Session.title + "\" will be closed. Any progress you haven't saved will be lost.", 14, Ui.TEXT2, false);
+        TextView msg = ui.text("\"" + playingTitle() + "\" will be closed. Any progress you haven't saved will be lost.", 14, Ui.TEXT2, false);
         msg.setLineSpacing(0, 1.2f);
         card.addView(msg, ui.margins(Ui.fill(), 0, 0, 0, 16));
         LinearLayout buttons = ui.row();
         exitCancel = ui.button("Cancel", v -> closeExitDialog());
-        exitConfirm = ui.button("Exit game", v -> confirmExit());
+        exitConfirm = ui.button(exitLabel(), v -> confirmExit());
         buttons.addView(exitCancel, ui.margins(Ui.weight(), 0, 0, 6, 0));
         buttons.addView(exitConfirm, ui.margins(Ui.weight(), 6, 0, 0, 0));
         card.addView(buttons, Ui.fill());
@@ -473,8 +509,8 @@ final class QuickAccessPanel extends FrameLayout {
             item.setOnFocusChangeListener((v, has) -> { if (has && index != tab) selectTab(index, false); });
             item.setOnClickListener(v -> {
                 selectTab(index, false);
-                View first = firstFocusable(content);
-                if (first != null) first.requestFocus();
+                if (index == TAB_KEYBOARD && PcKeyboard.possible()) openKeyboard();
+                else enterContent();
             });
             railItems[i] = item;
             rail.addView(item, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.px(46)));
@@ -488,7 +524,7 @@ final class QuickAccessPanel extends FrameLayout {
         bar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         bar.setPadding(0, 0, ui.px(14), 0);
         if (GameExit.possible())
-            bar.addView(hint("Y", "EXIT GAME"));
+            bar.addView(hint("Y", isGame() ? "EXIT GAME" : "QUIT APP"));
         bar.addView(hint("A", "SELECT"));
         bar.addView(hint("B", "CLOSE"));
         return bar;
@@ -516,22 +552,34 @@ final class QuickAccessPanel extends FrameLayout {
             ((ImageView) railItems[i].getChildAt(0)).setColorFilter(sel ? Ui.TEXT : Ui.DIM);
             railItems[i].getChildAt(1).setVisibility(sel ? View.VISIBLE : View.INVISIBLE);
         }
-        if (changed)
-            buildContent();
         if (focusRail)
             railItems[tab].requestFocus();
+        if (builtTab < 0)
+            showTab.run();
+        else if (changed) {
+            // the highlight moves at once; the tab itself follows when the controller rests on it, so going
+            // down the rail (or holding L1 / R1) doesn't build every tab on the way
+            handler.removeCallbacks(showTab);
+            handler.postDelayed(showTab, 70);
+        }
     }
 
-    private static View firstFocusable(ViewGroup group) {
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View c = group.getChildAt(i);
-            if (c.isFocusable() && c.getVisibility() == View.VISIBLE) return c;
-            if (c instanceof ViewGroup) {
-                View inner = firstFocusable((ViewGroup) c);
-                if (inner != null) return inner;
-            }
-        }
-        return null;
+    private final Runnable showTab = () -> {
+        if (builtTab == tab) return;
+        boolean first = builtTab < 0;
+        if (builtTab == TAB_SETTINGS) stopBluetoothSearch();
+        buildContent();
+        if (first) return;
+        content.setAlpha(0f);
+        content.setTranslationY(ui.px(10));
+        content.animate().alpha(1f).translationY(0).setDuration(130).start();
+    };
+
+    private void enterContent() {
+        handler.removeCallbacks(showTab);
+        showTab.run();
+        java.util.ArrayList<View> all = content.getFocusables(View.FOCUS_DOWN);
+        if (!all.isEmpty()) all.get(Math.min(lastRow[tab], all.size() - 1)).requestFocus();
     }
 
 
@@ -543,6 +591,9 @@ final class QuickAccessPanel extends FrameLayout {
         bigBattIcon = null;
         wifiToggle = btToggle = null;
         brightness = null;
+        wifiBox = btBox = null;
+        wifiState = null;
+        builtTab = tab;
         content.removeAllViews();
         switch (tab) {
             case TAB_NOTIFICATIONS: buildNotifications(); break;
@@ -552,7 +603,6 @@ final class QuickAccessPanel extends FrameLayout {
             case TAB_PERFORMANCE: buildPerformance(); break;
             case TAB_MUSIC: buildMusic(); break;
             case TAB_OVERLAY: buildOverlaySettings(); break;
-            case TAB_HELP: buildHelp(); break;
             default: buildKeyboard(); break;
         }
         scroll.scrollTo(0, 0);
@@ -561,6 +611,7 @@ final class QuickAccessPanel extends FrameLayout {
 
     /// rebuilds the tab and puts the focus back on the row with this label (or the first slider)
     private void rebuildKeeping(String label) {
+        if (builtTab != tab) return; // another tab is on its way
         int y = scroll.getScrollY();
         // where the focus was among the tab's options: without a label it goes back there (it used to be
         // lost - e.g. 0.7 s after changing the performance mode - and the next press landed on the rail)
@@ -630,10 +681,13 @@ final class QuickAccessPanel extends FrameLayout {
             section("Now playing");
             paragraph(Session.title + (Session.system.isEmpty() ? "" : "  ·  " + Session.system));
             addButton("Resume game", v -> close());
+        } else if (OutsideApp.present()) {
+            section(OutsideApp.isLibraryGame() ? "Now playing" : "Open app");
+            paragraph(OutsideApp.title() + (OutsideApp.system().isEmpty() ? "" : "  ·  " + OutsideApp.system()));
+            addButton(OutsideApp.isLibraryGame() ? "Resume game" : "Back to the app", v -> close());
         } else {
             paragraph("No new notifications.");
         }
-        addButton("Return to DeckOS", v -> returnToDeckOS());
     }
 
     private void buildFriends() {
@@ -661,20 +715,25 @@ final class QuickAccessPanel extends FrameLayout {
         });
     }
 
-    private void buildHelp() {
-        title("Help");
-        paragraph("Open this menu from DeckOS's notification, or with the controller shortcut (Overlay tab).");
-        paragraph("L1 / R1 switch tabs, B closes the menu and goes back to the game.");
-        paragraph(host.pausesGame()
-                  ? "The game is paused while this menu is open. Overlay › Keep game running keeps it going."
-                  : "The game keeps running behind this menu.");
-        addButton("Return to DeckOS", v -> returnToDeckOS());
-        addButton("Close", v -> close());
-    }
-
     private void buildKeyboard() {
-        title("Keyboard");
-        paragraph("An on-screen keyboard for games is coming soon.");
+        title("PC keyboard");
+        if (PcKeyboard.possible()) {
+            paragraph("A full PC keyboard over the game, with Ctrl, Alt, Win, F1-F12 and the arrows. The game sees it as a real one.");
+            addButton("Open the keyboard", v -> openKeyboard());
+            paragraph("Type by touch. Tap Ctrl, Shift or Alt for the next key, tap it twice to keep it down.");
+            paragraph("While it is open: the right stick moves a mouse pointer, R3 clicks, B or Start closes the keyboard.");
+            if (ShortcutService.instance() == null)
+                note("R3, B and Start need the controller shortcut's service (Overlay tab). Without it, close the keyboard with its ✕.", Ui.ORANGE);
+            return;
+        }
+        paragraph("A full PC keyboard over the game, with Ctrl, Alt, Win, F1-F12 and the arrows.");
+        if (!Privileged.available())
+            note("It needs root (allow DeckOS in Magisk) or the AYN / Retroid system service: Android lets no other app press keys in a game.", Ui.ORANGE);
+        else {
+            note("It needs \"Display over other apps\" to be drawn over the game.", Ui.ORANGE);
+            addButton("Allow display over other apps", v -> launch(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                                              Uri.parse("package:" + getContext().getPackageName()))));
+        }
     }
 
 
@@ -684,56 +743,58 @@ final class QuickAccessPanel extends FrameLayout {
         title("Quick Settings");
         final Context ctx = getContext();
 
-        // brightness
-        if (QuickControls.canSetBrightness(ctx)) {
-            brightness = new ValueSlider(ctx, u, QuickControls.brightnessPercent(ctx), 5,
-                                         (value, done) -> QuickControls.setBrightnessPercent(ctx, value, done));
-            sliderCard("Brightness", null, brightness);
-        } else {
-            section("Brightness");
-            note("DeckOS needs the \"Modify system settings\" permission to change the brightness.", Ui.ORANGE);
-            addButton("Allow brightness control", v -> {
-                Intent i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
-                launch(i);
-            });
-        }
-
-        // Wi-Fi: switch + drawer with the networks
+        // Wi-Fi: switch + the networks around
         section("Network");
-        wifiToggle = new Ui.Toggle(ctx, u, QuickControls.wifiOn(ctx));
+        wifiToggle = new Ui.Toggle(ctx, u, QuickControls.wifiOn());
         LinearLayout wifi = ui.settingRow("Wi-Fi", wifiDescription(), wifiToggle);
+        wifiState = (TextView) ((ViewGroup) wifi.getChildAt(0)).getChildAt(1);
         wifi.setOnClickListener(v -> {
             if (!QuickControls.canSwitchWifi()) { openWifiPanel(); return; }
             boolean on = !wifiToggle.on;
             wifiToggle.set(on);
             QuickControls.setWifi(on);
-            if (!on) { wifiOpen = false; wifiNetworks = null; }
-            handler.postDelayed(() -> { if (tab == TAB_SETTINGS) rebuildKeeping("Wi-Fi"); }, 1500);
+            wifiNetworks = null;
+            fillWifi();
+            if (on && wifiOpen) handler.postDelayed(this::scanWifi, 2500);
         });
         content.addView(wifi);
-        LinearLayout wifiMore = ui.settingRow(wifiOpen ? "Hide networks" : "Networks", null, ui.value(wifiOpen ? "‹" : "›"));
+        LinearLayout wifiMore = ui.settingRow("Available networks", null, ui.value(wifiOpen ? "‹" : "›"));
         wifiMore.setOnClickListener(v -> {
             wifiOpen = !wifiOpen;
+            setValue(wifiMore, wifiOpen ? "‹" : "›");
             if (wifiOpen) scanWifi();
-            rebuildKeeping(wifiOpen ? "Hide networks" : "Networks");
+            fillWifi();
         });
         content.addView(wifiMore);
-        if (wifiOpen) buildWifiDrawer();
+        wifiBox = ui.column();
+        content.addView(wifiBox, Ui.fill());
+        fillWifi();
 
-        // Bluetooth: switch + paired devices
+        // Bluetooth: switch + paired devices and new ones nearby
         if (QuickControls.hasBluetooth()) {
             btToggle = new Ui.Toggle(ctx, u, QuickControls.bluetoothOn());
             LinearLayout bt = ui.settingRow("Bluetooth", null, btToggle);
             bt.setOnClickListener(v -> {
                 boolean on = !btToggle.on;
-                if (QuickControls.setBluetooth(on)) btToggle.set(on);
-                else launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                btToggle.set(on);
+                QuickControls.setBluetooth(on);
+                stopBluetoothSearch();
+                btDevices = null;
+                fillBluetooth();
+                if (on && btOpen) handler.postDelayed(this::searchBluetooth, 2500);
             });
             content.addView(bt);
-            LinearLayout btMore = ui.settingRow(btOpen ? "Hide devices" : "Devices", null, ui.value(btOpen ? "‹" : "›"));
-            btMore.setOnClickListener(v -> { btOpen = !btOpen; rebuildKeeping(btOpen ? "Hide devices" : "Devices"); });
+            LinearLayout btMore = ui.settingRow("Devices", null, ui.value(btOpen ? "‹" : "›"));
+            btMore.setOnClickListener(v -> {
+                btOpen = !btOpen;
+                setValue(btMore, btOpen ? "‹" : "›");
+                if (btOpen) searchBluetooth(); else stopBluetoothSearch();
+                fillBluetooth();
+            });
             content.addView(btMore);
-            if (btOpen) buildBluetoothDrawer();
+            btBox = ui.column();
+            content.addView(btBox, Ui.fill());
+            fillBluetooth();
         }
 
         section("More");
@@ -741,59 +802,184 @@ final class QuickAccessPanel extends FrameLayout {
         content.addView(settingsLink("All Android settings", Settings.ACTION_SETTINGS));
     }
 
+    private static void setValue(ViewGroup row, String s) {
+        ((TextView) row.getChildAt(row.getChildCount() - 1)).setText(s);
+    }
+
     private String wifiDescription() {
-        if (!QuickControls.wifiOn(getContext())) return "Off";
-        if (!wifiConnected.isEmpty()) return "Connected to " + wifiConnected;
-        return online() ? "Connected" : "Not connected";
+        if (!QuickControls.wifiOn()) return "Off";
+        if (!QuickControls.ssid().isEmpty()) return "Connected to " + QuickControls.ssid();
+        return QuickControls.online() ? "Connected" : "Not connected";
     }
 
     private void scanWifi() {
-        if (!QuickControls.canSwitchWifi()) return;
+        if (!QuickControls.canSwitchWifi() || wifiScanning) return;
         wifiScanning = true;
-        QuickControls.scanWifi(getContext(), (connected, networks) -> {
-            wifiScanning = false;
-            wifiConnected = connected;
+        QuickControls.scanWifi(getContext(), (networks, more) -> {
+            wifiScanning = more;
             wifiNetworks = networks;
-            if (tab == TAB_SETTINGS && wifiOpen && running) rebuildKeeping(null);
+            if (running) fillWifi();
         });
     }
 
-    private void buildWifiDrawer() {
+    /// puts a list into its box; the controller stays on the row it was on (by its place, or its name)
+    private void refill(LinearLayout box, Runnable fill) {
+        View had = findFocus();
+        boolean mine = had != null && inside(had, box);
+        int at = mine ? box.getFocusables(View.FOCUS_DOWN).indexOf(had) : -1;
+        Object name = mine ? had.getTag() : null;
+        // the focus waits outside meanwhile: removing the focused row would throw it to the top of the panel
+        if (mine) { panel.setFocusable(true); panel.requestFocus(); }
+        box.removeAllViews();
+        fill.run();
+        if (mine) {
+            java.util.ArrayList<View> all = box.getFocusables(View.FOCUS_DOWN);
+            View again = null;
+            for (View v : all) if (name != null && name.equals(v.getTag())) again = v;
+            if (again == null && !all.isEmpty()) again = all.get(Math.max(0, Math.min(at, all.size() - 1)));
+            (again != null ? again : railItems[tab]).requestFocus();
+            panel.setFocusable(false);
+        }
+    }
+
+    private void boxNote(LinearLayout box, String s, int color) {
+        TextView t = ui.text(s, 13, color, false);
+        t.setLineSpacing(0, 1.15f);
+        box.addView(t, ui.margins(Ui.fill(), 10, 4, 10, 8));
+    }
+
+    private void boxButton(LinearLayout box, String label, View.OnClickListener click) {
+        TextView b = ui.button(label, click);
+        b.setTag("button:" + label);
+        box.addView(b, ui.margins(Ui.fill(), 0, 4, 0, 8));
+    }
+
+    private void fillWifi() {
+        if (wifiState != null) wifiState.setText(wifiDescription());
+        if (wifiBox != null) refill(wifiBox, this::wifiRows);
+    }
+
+    private void wifiRows() {
+        final LinearLayout box = wifiBox;
+        if (!wifiOpen) return;
         if (!QuickControls.canSwitchWifi()) {
-            note("This device doesn't let DeckOS list networks; Android's Wi-Fi panel can.", Ui.DIM);
-            addButton("Open Wi-Fi settings", v -> openWifiPanel());
+            boxNote(box, "Without root or the AYN / Retroid system service DeckOS can't list networks; Android's Wi-Fi panel can.", Ui.DIM);
+            boxButton(box, "Open Android's Wi-Fi panel", v -> openWifiPanel());
             return;
         }
-        if (wifiScanning && wifiNetworks == null) { note("Scanning…", Ui.DIM); return; }
+        if (!QuickControls.wifiOn()) { boxNote(box, "Wi-Fi is off.", Ui.DIM); return; }
+        if (wifiScanning) boxNote(box, "Searching…", Ui.DIM);
+        if (!joinNote.isEmpty()) boxNote(box, joinNote, Ui.ORANGE);
         if (wifiNetworks == null || wifiNetworks.isEmpty()) {
-            note(QuickControls.wifiOn(getContext()) ? "No networks found." : "Wi-Fi is off.", Ui.DIM);
+            if (!wifiScanning) boxNote(box, "No networks found.", Ui.DIM);
         } else {
             for (final QuickControls.Network n : wifiNetworks) {
                 String bars = n.rssi >= -55 ? "▂▄▆█" : n.rssi >= -67 ? "▂▄▆" : n.rssi >= -78 ? "▂▄" : "▂";
-                String right = (n.secure ? "🔒 " : "") + bars;
-                LinearLayout row = ui.settingRow(n.ssid, n.connected ? "Connected" : null, ui.value(right));
+                String state = n.ssid.equals(joining) ? "Connecting…" : n.connected ? "Connected" : n.saved ? "Saved"
+                             : n.secure ? "Password needed" : "Open";
+                LinearLayout row = ui.settingRow(n.ssid, state, ui.value(bars));
+                row.setTag("wifi:" + n.ssid);
                 row.setOnClickListener(v -> {
-                    if (n.connected) return;
-                    if (n.secure) openWifiPanel(); // a password (or a saved network) is Android's job
-                    else QuickControls.connectOpen(n.ssid);
+                    if (n.connected || !joining.isEmpty()) return;
+                    if (n.type == null || (n.saved && n.secure)) openWifiPanel(); // a login, or a password only Android knows
+                    else if (n.secure) { askPassword = n.ssid.equals(askPassword) ? "" : n.ssid; fillWifi(); }
+                    else join(n, "");
                 });
-                content.addView(row);
+                box.addView(row);
+                if (n.ssid.equals(askPassword)) box.addView(passwordRow(n), ui.margins(Ui.fill(), 10, 0, 10, 10));
             }
         }
-        addButton("Scan again", v -> { scanWifi(); rebuildKeeping("Scan again"); });
-        addButton("Other network… (Android)", v -> openWifiPanel());
+        boxButton(box, "Search again", v -> { joinNote = ""; scanWifi(); fillWifi(); });
+        boxButton(box, "Android's Wi-Fi panel", v -> openWifiPanel());
     }
 
-    private void buildBluetoothDrawer() {
-        List<QuickControls.Device> devices = QuickControls.pairedDevices();
-        if (!QuickControls.bluetoothOn()) note("Bluetooth is off.", Ui.DIM);
-        else if (devices.isEmpty()) note("No paired devices.", Ui.DIM);
-        for (QuickControls.Device d : devices) {
-            LinearLayout row = ui.settingRow(d.name, d.connected ? "Connected" : "Paired", ui.value("›"));
-            row.setOnClickListener(v -> launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
-            content.addView(row);
+    private View passwordRow(final QuickControls.Network n) {
+        LinearLayout row = ui.row();
+        final android.widget.EditText edit = new android.widget.EditText(getContext());
+        edit.setHint("Password");
+        edit.setSingleLine(true);
+        edit.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        edit.setTextColor(Ui.TEXT);
+        edit.setHintTextColor(Ui.DIM);
+        edit.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * u);
+        edit.setBackground(ui.focusable(Ui.TOP_BAR, Ui.RAIL));
+        edit.setPadding(ui.px(10), ui.px(9), ui.px(10), ui.px(9));
+        edit.setTag("password:" + n.ssid);
+        edit.setOnEditorActionListener((v, action, event) -> { join(n, edit.getText().toString()); return true; });
+        row.addView(edit, Ui.weight());
+        TextView ok = ui.button("Join", v -> join(n, edit.getText().toString()));
+        row.addView(ok, ui.margins(Ui.wrap(), 8, 0, 0, 0));
+        return row;
+    }
+
+    private void join(final QuickControls.Network n, String password) {
+        if (n.secure && password.length() < 8) { joinNote = "A Wi-Fi password has at least 8 characters."; fillWifi(); return; }
+        joining = n.ssid;
+        joinNote = "";
+        askPassword = "";
+        fillWifi();
+        QuickControls.join(getContext(), n, password, ok -> {
+            joining = "";
+            joinNote = ok ? "" : "Couldn't connect to " + n.ssid + (n.secure ? ": is the password right?" : ".");
+            if (!running) return;
+            scanWifi();
+            fillWifi();
+        });
+    }
+
+    private void searchBluetooth() {
+        stopBluetoothSearch();
+        if (!running || !btOpen) return;
+        btLooking = true;
+        btSearch = new QuickControls.BluetoothSearch(getContext(), (devices, looking) -> {
+            btDevices = devices;
+            btLooking = looking;
+            if (running) fillBluetooth();
+        });
+        btSearch.start();
+    }
+
+    private void stopBluetoothSearch() {
+        if (btSearch != null) btSearch.stop();
+        btSearch = null;
+        btLooking = false;
+    }
+
+    private void fillBluetooth() {
+        if (btBox != null) refill(btBox, this::bluetoothRows);
+    }
+
+    private void bluetoothRows() {
+        final LinearLayout box = btBox;
+        if (!btOpen) return;
+        if (!QuickControls.bluetoothOn()) { boxNote(box, "Bluetooth is off.", Ui.DIM); return; }
+        boolean anyPaired = false, anyNew = false;
+        if (btDevices != null) {
+            for (QuickControls.Device d : btDevices) { anyPaired |= d.paired; anyNew |= !d.paired; }
+            for (int part = 0; part < 2; part++) {
+                if (part == 0 ? !anyPaired : !anyNew) continue;
+                box.addView(ui.caps(part == 0 ? "Paired" : "New devices"), ui.margins(Ui.fill(), 10, 8, 0, 6));
+                for (final QuickControls.Device d : btDevices) {
+                    if (d.paired != (part == 0)) continue;
+                    LinearLayout row = ui.settingRow(d.name, d.connected ? "Connected" : d.pairing ? "Pairing…" : d.paired ? "Not connected" : "Tap to pair",
+                                                     ui.value(d.paired ? "›" : "+"));
+                    row.setTag("bt:" + d.address);
+                    row.setOnClickListener(v -> {
+                        if (!d.paired && btSearch != null) btSearch.pair(d);
+                        else if (d.paired) launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); // connecting is Android's job
+                    });
+                    box.addView(row);
+                }
+            }
         }
-        addButton("Pair a new device… (Android)", v -> launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+        if (btLooking) boxNote(box, "Searching for devices…", Ui.DIM);
+        else {
+            if (!anyPaired && !anyNew) boxNote(box, "No devices found. Put the one you want into pairing mode.", Ui.DIM);
+            if (!anyNew && QuickControls.locationOff(getContext()))
+                boxNote(box, "Android only lists new devices while Location is on.", Ui.ORANGE);
+            boxButton(box, "Search again", v -> { searchBluetooth(); fillBluetooth(); });
+        }
+        boxButton(box, "Android's Bluetooth settings", v -> launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
     }
 
     private void openWifiPanel() {
@@ -810,6 +996,22 @@ final class QuickAccessPanel extends FrameLayout {
 
 
     // --- Performance ------------------------------------------------------------------------------
+
+    private void buildBrightness() {
+        final Context ctx = getContext();
+        if (QuickControls.canSetBrightness(ctx)) {
+            brightness = new ValueSlider(ctx, u, QuickControls.brightnessPercent(ctx), 5,
+                                         (value, done) -> QuickControls.setBrightnessPercent(ctx, value, done));
+            sliderCard("Brightness", null, brightness);
+        } else {
+            section("Brightness");
+            note("DeckOS needs the \"Modify system settings\" permission to change the brightness.", Ui.ORANGE);
+            addButton("Allow brightness control", v -> {
+                Intent i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+                launch(i);
+            });
+        }
+    }
 
     private void buildPerformance() {
         title("Performance");
@@ -830,6 +1032,8 @@ final class QuickAccessPanel extends FrameLayout {
         right.addView(battTimeLabel);
         batt.addView(right, Ui.weight());
         content.addView(batt, ui.margins(Ui.fill(), 0, 0, 0, 14));
+
+        buildBrightness();
 
         LevelSlider level = new LevelSlider(ctx, u, Session.hudLevel(), l -> {
             Session.setHudLevel(l);
@@ -1020,6 +1224,23 @@ final class QuickAccessPanel extends FrameLayout {
 
     private void buildAchievements() {
         title("Achievements");
+        if (AchievementPopup.active()) { // a Steam game with GoldBerg
+            LinearLayout line = ui.row();
+            boolean seen = AchievementPopup.seenRunning();
+            View dot = new View(getContext());
+            dot.setBackground(Ui.rect(seen ? Ui.GREEN : Ui.ORANGE, ui.px(5)));
+            line.addView(dot, new LinearLayout.LayoutParams(ui.px(10), ui.px(10)));
+            line.addView(ui.text(seen ? "GoldBerg is running in this game. DeckOS records every unlock."
+                                      : "DeckOS is watching. The game hasn't opened its GoldBerg save folder yet.", 13, Ui.TEXT2, false),
+                         ui.margins(Ui.weight(), 8, 0, 0, 0));
+            content.addView(line, ui.margins(Ui.fill(), 0, 0, 0, 14));
+            RaClient.Game g = AchievementPopup.snapshot();
+            if (g.achievements.isEmpty())
+                paragraph("This game has no achievement list yet. In DeckOS: Properties › GoldBerg › Get the achievement list.");
+            else
+                showAchievements(g);
+            return;
+        }
         if (Session.raUser.isEmpty() || Session.raKey.isEmpty()) {
             paragraph("Sign in to RetroAchievements in DeckOS (Settings › Profile) to follow your achievements here while you play.");
             return;
@@ -1057,11 +1278,18 @@ final class QuickAccessPanel extends FrameLayout {
             return;
         }
 
+        showAchievements(raGame);
+        addButton("Refresh", v -> { raFetchedAt = 0; buildContent(); });
+    }
+
+    private void showAchievements(final RaClient.Game raGame) {
         // game header + progress
         LinearLayout head = ui.row();
         ImageView icon = new ImageView(getContext());
-        if (!raGame.icon.isEmpty()) RaClient.image(icon, RaClient.MEDIA + raGame.icon);
-        head.addView(icon, new LinearLayout.LayoutParams(ui.px(48), ui.px(48)));
+        if (!raGame.icon.isEmpty()) {
+            RaClient.image(icon, RaClient.MEDIA + raGame.icon);
+            head.addView(icon, new LinearLayout.LayoutParams(ui.px(48), ui.px(48)));
+        }
         LinearLayout names = ui.column();
         TextView gt = ui.text(raGame.title, 16, Ui.TEXT, true);
         gt.setSingleLine(true);
@@ -1073,8 +1301,8 @@ final class QuickAccessPanel extends FrameLayout {
 
         int total = raGame.achievements.size(), earned = raGame.earned();
         int pct = total > 0 ? Math.round(100f * earned / total) : 0;
-        content.addView(ui.text("You've unlocked " + earned + "/" + total + " (" + pct + "%)  ·  "
-                                + raGame.earnedPoints + "/" + raGame.totalPoints + " points", 13, Ui.TEXT2, false),
+        content.addView(ui.text("You've unlocked " + earned + "/" + total + " (" + pct + "%)"
+                                + (raGame.totalPoints > 0 ? "  ·  " + raGame.earnedPoints + "/" + raGame.totalPoints + " points" : ""), 13, Ui.TEXT2, false),
                         ui.margins(Ui.fill(), 0, 0, 0, 6));
         content.addView(progressBar(total > 0 ? (float) earned / total : 0, earned == total && total > 0),
                         ui.margins(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.px(6)), 0, 0, 0, 8));
@@ -1101,7 +1329,6 @@ final class QuickAccessPanel extends FrameLayout {
             for (RaClient.Achievement a : raGame.achievements)
                 if (!a.earned) content.addView(achievementRow(a, false));
         }
-        addButton("Refresh", v -> { raFetchedAt = 0; buildContent(); });
     }
 
     private View progressBar(final float fraction, final boolean complete) {
@@ -1150,7 +1377,7 @@ final class QuickAccessPanel extends FrameLayout {
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(name);
-        TextView desc = ui.text(a.description + "  ·  " + a.points + " pts" + (a.hardcore ? "  ·  hardcore" : ""), 12, Ui.TEXT2, false);
+        TextView desc = ui.text(a.description + (a.points > 0 ? "  ·  " + a.points + " pts" : "") + (a.hardcore ? "  ·  hardcore" : ""), 12, Ui.TEXT2, false);
         desc.setMaxLines(2);
         desc.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(desc, ui.margins(Ui.wrap(), 0, 3, 0, 0));
@@ -1176,22 +1403,37 @@ final class QuickAccessPanel extends FrameLayout {
         }
     };
 
+    private static final java.util.concurrent.ExecutorService SAMPLER = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int ticks = 0, steamState = -1;
+
     private void tick() {
         if (clockText == null) return;
         Stats.Snapshot fromService = SessionService.lastStats();
-        snap = fromService != null ? fromService : localStats.sample();
+        if (fromService != null) snap = fromService;
+        else SAMPLER.execute(() -> { Stats.Snapshot s = localStats.sample(); handler.post(() -> snap = s); });
+        if (ticks++ % 2 == 0) {
+            QuickControls.refresh(getContext(), null);
+            if (!Session.hasGame()) OutsideApp.check(getContext(), this::onOutsideChanged);
+        }
+        // GoldBerg: an unlock while the tab is open shows up in it
+        if (builtTab == TAB_ACHIEVEMENTS && AchievementPopup.active()) {
+            int state = AchievementPopup.snapshot().earned() * 2 + (AchievementPopup.seenRunning() ? 1 : 0);
+            if (steamState >= 0 && state != steamState) { steamState = state; rebuildKeeping(null); }
+            steamState = state;
+        }
 
         clockText.setText(clockFormat.format(new Date()));
         int battColor = (!Float.isNaN(snap.battPct) && snap.battPct <= 20 && !snap.charging) ? Ui.ORANGE : Ui.GREEN;
         topBattIcon.setColorFilter(battColor);
         topBattText.setText(HudView.num(snap.battPct) + "%");
-        wifiIcon.setColorFilter(online() ? Ui.TEXT : Ui.DIM);
+        wifiIcon.setColorFilter(QuickControls.online() ? Ui.TEXT : Ui.DIM);
 
         String left = snap.battMinutesLeft >= 0
             ? (snap.charging ? "  ·  full in " : "  ·  ") + HudView.hoursMinutes(snap.battMinutesLeft) + (snap.charging ? "" : " of battery left")
             : "";
         if (!Session.hasGame())
-            playText.setText("No game running" + left);
+            playText.setText(OutsideApp.present() ? (OutsideApp.isLibraryGame() ? "Playing for " : "Open for ") + hm(OutsideApp.playedMs()) + left
+                                                  : "No game running" + left);
         else if (Session.gameClosed)
             playText.setText("Game closed · played " + playTime() + left);
         else
@@ -1215,27 +1457,21 @@ final class QuickAccessPanel extends FrameLayout {
         if (liveFps != null)
             liveFps.setText(Float.isNaN(DeviceControl.fps()) ? "-" : Math.round(DeviceControl.fps()) + " FPS");
         if (wifiToggle != null && !wifiToggle.isFocused())
-            wifiToggle.set(QuickControls.wifiOn(getContext()));
+            wifiToggle.set(QuickControls.wifiOn());
+        if (wifiState != null)
+            wifiState.setText(wifiDescription());
         if (btToggle != null)
             btToggle.set(QuickControls.bluetoothOn());
     }
 
     private String playTime() {
         // the time the game was actually in front (Session)
-        long ms = Session.playedMs();
+        return hm(Session.playedMs());
+    }
+
+    private static String hm(long ms) {
         long s = Math.max(0, ms / 1000);
         long h = s / 3600, m = (s / 60) % 60;
         return h > 0 ? h + "h " + m + "m" : m + "m " + (s % 60) + "s";
-    }
-
-    private boolean online() {
-        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (cm == null) return false;
-        if (Build.VERSION.SDK_INT >= 23) {
-            Network n = cm.getActiveNetwork();
-            return n != null;
-        }
-        android.net.NetworkInfo info = cm.getActiveNetworkInfo();
-        return info != null && info.isConnected();
     }
 }

@@ -49,6 +49,7 @@ struct ScanProgress {
     std::atomic<bool> cancel { false };
     QMutex lock;
     QString currentSystem; // a system's name, under `lock`
+    QStringList missing;   // ROM folders that weren't there during the scan (SD card), under `lock`
 };
 
 /// The scan itself (no Qt event loop needed): exposed for tests.
@@ -178,6 +179,8 @@ signals:
     void settingsChanged();
     /// emitted after a scan; `changed` = number of system files written or removed
     void scanFinished(int games, int changed);
+    /// DECKOS: a ROM folder that was missing (SD card not ready) is there again
+    void storageReady();
 
 private:
     struct SystemState {
@@ -210,12 +213,17 @@ private:
     bool m_pending_foreground = false;
     std::shared_ptr<ScanProgress> m_scan_progress; // shared with the scan's thread
     QTimer m_progress_timer;
+    QTimer m_storage_timer; // DECKOS: runs while a ROM folder is missing
+    QStringList m_storage_missing;
     int m_found = 0;
     qreal m_progress_value = 0.0;
     QString m_scan_system;
 
     void startScan(const QStringList& systemIds, bool foreground);
     void pollProgress();
+    /// DECKOS: tells storage:: which folders the library is made of, and watches for missing ones
+    void watchStorage();
+    void checkStorage();
     void load();
     void save() const;
     void refreshInstalled();

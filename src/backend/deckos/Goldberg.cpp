@@ -1183,6 +1183,50 @@ QVariantList Goldberg::installs() const
     return out;
 }
 
+QHash<QString, float> Goldberg::rates(quint32 appid)
+{
+    if (!appid)
+        return {};
+    const auto known = m_rates.constFind(appid);
+    if (known != m_rates.cend())
+        return known.value();
+
+    const auto parse = [](const QByteArray& json) {
+        QHash<QString, float> out;
+        const QJsonArray list = QJsonDocument::fromJson(json).object().value(QStringLiteral("achievementpercentages")).toObject()
+            .value(QStringLiteral("achievements")).toArray();
+        for (const QJsonValue& v : list) {
+            const QJsonValue percent = v.toObject().value(QStringLiteral("percent")); // a string since 2025, a number before
+            out.insert(v.toObject().value(QStringLiteral("name")).toString().toLower(),
+                       percent.isString() ? percent.toString().toFloat() : static_cast<float>(percent.toDouble()));
+        }
+        return out;
+    };
+    const QString path = paths::writableConfigDir() + QStringLiteral("/deckos/steam-rates/%1.json").arg(appid);
+    const QHash<QString, float> stored = parse(read_all(path, 4 * 1024 * 1024));
+    const bool fresh = !stored.isEmpty() && QFileInfo(path).lastModified().daysTo(QDateTime::currentDateTime()) < 7;
+    if (fresh) {
+        m_rates.insert(appid, stored);
+        return stored;
+    }
+    if (!m_rates_asked.contains(appid)) { // once per run; an old file does meanwhile
+        m_rates_asked.insert(appid);
+        QNetworkReply* reply = m_net->get(make_request(
+            QStringLiteral("https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=%1").arg(appid), 15000));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, appid, path, parse]() {
+            reply->deleteLater();
+            const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+            const QHash<QString, float> got = parse(data);
+            if (got.isEmpty())
+                return;
+            m_rates.insert(appid, got);
+            write_bytes(path, data);
+            emit ratesReady();
+        });
+    }
+    return stored;
+}
+
 QVariantMap Goldberg::achievements(QObject* game_obj)
 {
     QVariantMap out;
@@ -1209,6 +1253,7 @@ QVariantMap Goldberg::achievements(QObject* game_obj)
     }
     QVariantList rows;
     int earned = 0;
+    const QHash<QString, float> percent = rates(appid);
     for (const goldberg::Achievement& a : list) {
         const bool hide = a.hidden && !a.earned;
         if (a.earned) earned++;
@@ -1226,6 +1271,7 @@ QVariantMap Goldberg::achievements(QObject* game_obj)
                   ? QDateTime::fromSecsSinceEpoch(a.earnedTime).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")) : QString() },
             { QStringLiteral("hidden"), a.hidden },
             { QStringLiteral("points"), 0 },
+            { QStringLiteral("rate"), percent.contains(a.name.toLower()) ? QVariant(percent.value(a.name.toLower())) : QVariant() },
         };
     }
     out.insert(QStringLiteral("found"), true);
@@ -1239,7 +1285,7 @@ QVariantMap Goldberg::achievements(QObject* game_obj)
 QVariantMap Goldberg::sessionInfo(QObject* game_obj)
 {
     auto* game = qobject_cast<model::Game*>(game_obj);
-    if (!game || !m_notify)
+    if (!game)
         return QVariantMap();
     autoLink(*game);
     quint32 appid = 0;
@@ -1247,14 +1293,23 @@ QVariantMap Goldberg::sessionInfo(QObject* game_obj)
     if (folder.isEmpty() || !appid || goldberg::manifest(folder).isEmpty())
         return QVariantMap();
     QVariantList defs;
+    const QHash<QString, float> percent = rates(appid);
     for (const goldberg::Achievement& a : goldberg::achievements(folder, appid)) {
         defs << QVariantMap { { QStringLiteral("name"), a.name }, { QStringLiteral("title"), a.title.isEmpty() ? a.name : a.title },
                               { QStringLiteral("description"), a.description }, { QStringLiteral("icon"), a.icon },
-                              { QStringLiteral("earned"), a.earned } };
+                              { QStringLiteral("iconGray"), a.iconGray }, { QStringLiteral("hidden"), a.hidden },
+                              { QStringLiteral("earned"), a.earned }, { QStringLiteral("earnedTime"), a.earnedTime } };
+        const auto rate = percent.constFind(a.name.toLower());
+        if (rate != percent.cend()) {
+            QVariantMap def = defs.last().toMap();
+            def.insert(QStringLiteral("rate"), rate.value());
+            defs.last() = def;
+        }
     }
     return QVariantMap {
         { QStringLiteral("files"), goldberg::unlock_files(folder, appid) },
         { QStringLiteral("achievements"), defs },
+        { QStringLiteral("notify"), m_notify }, // the cards; Quick Access's list is there either way
     };
 }
 

@@ -79,6 +79,18 @@ public final class Session {
 
     static boolean hasGame() { return !title.isEmpty(); }
 
+    /// From C++ when the library has loaded: a file with its games, for OutsideApp
+    public static void setGameIndex(String path) { OutsideApp.setIndex(path); }
+
+    /// From C++: play time of library games that were started outside DeckOS (JSON, handed over once)
+    public static String takeOutsideSessions() { return OutsideApp.takeSessions(); }
+
+    public static boolean immersive() { return Immersive.enabled(); }
+    public static void setImmersive(boolean on) { Immersive.setEnabled(on); }
+
+    /// never "the app in front": DeckOS's windows, the status bar, keyboards
+    static boolean ignored(String pkg) { return pkg == null || pkg.isEmpty() || ignoredPackages().contains(pkg); }
+
     /// a game launched from DeckOS has a session (GameProcess watches it meanwhile)
     static boolean sessionOpen() { return sGameLaunched; }
 
@@ -88,6 +100,7 @@ public final class Session {
     /// JSON: title, system, cover, raUser, raKey, profileName, profilePicture, package (the emulator's,
     /// from the launch command; "" if it couldn't be told)
     public static void setNowPlaying(String json) {
+        OutsideApp.reset();
         try {
             JSONObject o = new JSONObject(json);
             title = o.optString("title", "");
@@ -403,6 +416,11 @@ public final class Session {
 
     // --- DeckOS's main activity -------------------------------------------------------------------
 
+    /// DeckOS isn't in front any more (Home, a game, a dialog): at once, before it is off the screen
+    public static void onFrontendPaused(Activity activity) {
+        Immersive.onFrontendLeft();
+    }
+
     public static void onFrontendStopped(Activity activity) {
         frontendInFront = false;
         if (sBackground) {
@@ -428,6 +446,9 @@ public final class Session {
     /// C++ reads it (playedSeconds)
     public static void onFrontendResumed(Activity activity) {
         frontendInFront = true;
+        OutsideApp.reset();
+        PcKeyboard.hide();
+        Immersive.onFrontendResumed(activity);
         checkShortcutService();
         dropUnderclock();
         QuickAccessOverlay.hide();

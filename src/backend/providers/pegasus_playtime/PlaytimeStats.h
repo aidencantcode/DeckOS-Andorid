@@ -44,6 +44,9 @@ public:
     /// (Android: only the time the game was in front, tracked by DeckOS's in-game layer)
     static void setNextDuration(qint64 seconds);
 
+    /// DECKOS: a session DeckOS didn't start (the game was opened in the emulator itself)
+    void addSession(model::GameFile* const, const QDateTime& start, qint64 seconds);
+
 signals:
     void startedWriting();
     void finishedWriting();

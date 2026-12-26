@@ -22,6 +22,7 @@
 #include "Log.h"
 #include "Provider.h"
 #include "SearchContext.h"
+#include "deckos/Storage.h" // DECKOS
 #include "model/gaming/Collection.h"
 #include "model/gaming/Game.h"
 
@@ -85,7 +86,12 @@ void ProviderManager::run(const bool force_refresh)
 
         const std::vector<ProviderPtr> providers = enabled_providers();
 
-        if (!force_refresh && GameDataCache::load(sctx, providers)) {
+        // DECKOS: folders that aren't there now (SD card): their games are missing from a full scan
+        const QStringList missing_before = deckos::storage::missing_library_folders();
+        const QString fingerprint = GameDataCache::buildFingerprint(sctx, providers);
+
+        if (!force_refresh && GameDataCache::load(sctx, providers, !missing_before.isEmpty())) {
+            deckos::storage::set_library_incomplete(!missing_before.isEmpty());
             Log::info(LOGMSG("Skipping full scan due to game index cache"));
 
             for (const ProviderPtr& provider : providers) {
@@ -165,7 +171,14 @@ void ProviderManager::run(const bool force_refresh)
         std::tie(m_found_collections, m_found_games) = sctx.finalize();
 
         Log::info(LOGMSG("Game list post-processing took %1ms").arg(finalize_timer.elapsed()));
-        GameDataCache::save(sctx, providers, m_found_collections, m_found_games);
+        // DECKOS: a library read without the SD card isn't kept: every start after it would have shown
+        // that one, with collections missing
+        const bool incomplete = !missing_before.isEmpty() || !deckos::storage::missing_library_folders().isEmpty();
+        deckos::storage::set_library_incomplete(incomplete);
+        if (incomplete)
+            Log::warning(LOGMSG("Some ROM folders were not available: the game index cache is left as it was"));
+        else
+            GameDataCache::save(sctx, providers, m_found_collections, m_found_games, fingerprint);
         hand_over();
         emit scanFinished();
     });

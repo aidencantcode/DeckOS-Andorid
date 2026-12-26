@@ -170,8 +170,10 @@ public class SessionService extends Service {
     /// accessibility service (which reports it at once), from PServer / root every 6 s. None: play time
     /// counts until DeckOS is back. (Whether the game's process still runs: GameProcess.)
     private void checkForeground() {
-        if (!Session.hasGame())
+        if (!Session.hasGame()) {
+            OutsideApp.check(this, SessionService::refresh); // an app DeckOS didn't start
             return;
+        }
         boolean usage = Foreground.poll(this, main);
         if (ticks % 6 != 0 || !Privileged.available() || usage || ShortcutService.instance() != null)
             return;
@@ -215,7 +217,7 @@ public class SessionService extends Service {
             removeHud();
             return;
         }
-        int hash =(Session.title + Session.startedAt + Session.gameFocused() + Session.gameClosed).hashCode();
+        int hash =(Session.title + Session.startedAt + Session.gameFocused() + Session.gameClosed + OutsideApp.title()).hashCode();
         if (hash != shownTitleHash) {
             shownTitleHash = hash;
             startForeground(NOTIFICATION_ID, buildNotification());
@@ -255,13 +257,14 @@ public class SessionService extends Service {
         boolean game = Session.hasGame();
         boolean counting = game && !Session.gameClosed && Session.gameFocused();
         String played = HudView.hoursMinutes(Session.playedMs() / 60000) + " played";
+        boolean outside = !game && OutsideApp.present();
         String text = !game ? "Tap for the quick access menu"
                     : Session.gameClosed ? "Closed · " + played
                     : counting ? "Playing - tap for the quick access menu"
                     : "Paused, the game isn't in front · " + played;
         return new NotificationCompat.Builder(this, Session.CHANNEL)
             .setSmallIcon(R.drawable.deckos_ic_gamepad)
-            .setContentTitle(game ? Session.title : "DeckOS")
+            .setContentTitle(game ? Session.title : outside ? OutsideApp.title() : "DeckOS")
             .setContentText(text)
             .setSubText(game && !Session.system.isEmpty() ? Session.system : null)
             .setWhen(Session.playStart())

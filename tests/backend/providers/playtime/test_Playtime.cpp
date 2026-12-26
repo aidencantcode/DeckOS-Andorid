@@ -53,6 +53,7 @@ private slots:
     void write_queue();
     void write_slug();
     void read_slug();
+    void read_moved();
 };
 
 void test_Playtime::read()
@@ -198,6 +199,50 @@ void test_Playtime::read_slug()
     QCOMPARE(games.at(0)->property("playCount").toInt(), 1);
     QCOMPARE(games.at(0)->property("playTime").toInt(), 35);
     QCOMPARE(games.at(0)->property("lastPlayed").toDateTime(), QDateTime::fromSecsSinceEpoch(1531755035));
+}
+
+
+// DECKOS: a game that was removed and came back somewhere else keeps its play time, and so does an
+// Android app whose sessions were saved under a path instead of its URI
+void test_Playtime::read_moved()
+{
+    QTemporaryFile db_file;
+    QVERIFY(db_file.open());
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("moved_read"));
+        db.setDatabaseName(db_file.fileName());
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        query.exec(QStringLiteral("CREATE TABLE paths (id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL);"));
+        query.exec(QStringLiteral("CREATE TABLE plays (id INTEGER PRIMARY KEY, path_id INTEGER NOT NULL REFERENCES plays(id), start_time INTEGER NOT NULL, duration INTEGER NOT NULL);"));
+        query.exec(QStringLiteral("INSERT INTO paths VALUES (1, '/old/snes/Some Game.sfc');"));
+        query.exec(QStringLiteral("INSERT INTO paths VALUES (2, '/new/snes/Some Game.sfc');"));
+        query.exec(QStringLiteral("INSERT INTO paths VALUES (3, '/android:com.example');"));
+        query.exec(QStringLiteral("INSERT INTO paths VALUES (4, 'android:com.example');"));
+        query.exec(QStringLiteral("INSERT INTO plays VALUES (1, 1, 1531755000, 30);"));
+        query.exec(QStringLiteral("INSERT INTO plays VALUES (2, 2, 1531756000, 12);"));
+        query.exec(QStringLiteral("INSERT INTO plays VALUES (3, 3, 1531755000, 5);"));
+        query.exec(QStringLiteral("INSERT INTO plays VALUES (4, 4, 1531756000, 7);"));
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("moved_read"));
+
+    providers::SearchContext sctx;
+    model::Collection& collection = *sctx.get_or_create_collection(QStringLiteral("coll"));
+    model::Game& rom = *sctx.create_game_for(collection);
+    sctx.game_add_filepath(rom, QStringLiteral("/new/snes/Some Game.sfc"));
+    model::Game& app = *sctx.create_game_for(collection);
+    app.setTitle(QStringLiteral("App"));
+    sctx.game_add_uri(app, QStringLiteral("android:com.example"));
+
+    providers::playtime::PlaytimeStats playtime(db_file.fileName());
+    playtime.run(sctx);
+    const auto [collections, games] = sctx.finalize(this);
+    QCOMPARE(games.size(), size_t(2));
+    QCOMPARE(rom.property("playCount").toInt(), 2);
+    QCOMPARE(rom.property("playTime").toInt(), 42);
+    QCOMPARE(app.property("playCount").toInt(), 2);
+    QCOMPARE(app.property("playTime").toInt(), 12);
 }
 
 

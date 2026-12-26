@@ -34,6 +34,8 @@ public:
 
     /// "file:<absolute path>" or "uri:<uri>" of the game's first file; empty if the game has no file
     static QString keyFor(const model::Game&);
+    /// DECKOS: a stored key as keyFor gives it now ("file:android:<package>" was written before 0.2.4)
+    static QString fixedKey(const QString& key);
     /// where artwork is saved: <DeckOS folder>/media once one is picked, else legacyMediaDir()
     static QString mediaDir();
     /// MediaLibrary, at start and when the DeckOS folder changes (empty: legacyMediaDir())

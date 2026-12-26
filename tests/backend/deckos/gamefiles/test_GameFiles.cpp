@@ -4,6 +4,7 @@
 #include <QtTest/QtTest>
 
 #include "deckos/GameFiles.h"
+#include "deckos/Storage.h"
 
 #include <QDir>
 #include <QTemporaryDir>
@@ -34,6 +35,8 @@ private slots:
     void own_folder();
     void protected_folders();
     void titled_folder();
+    void play_history();
+    void missing_folders();
 };
 
 void test_GameFiles::single_file()
@@ -150,6 +153,51 @@ void test_GameFiles::titled_folder()
     QVERIFY(is_titled_folder(pc + QStringLiteral("/Hades"), QStringLiteral("Hades"), { pc + QStringLiteral("/Hades II") }));
     // titles with no letters or digits match nothing
     QVERIFY(!is_titled_folder(pc + QStringLiteral("/---"), QStringLiteral("!!!"), {}));
+}
+
+
+void test_GameFiles::play_history()
+{
+    const auto s = [](const char* text) { return QString::fromUtf8(text); };
+    const deckos::gamefiles::PlayHistoryMatch match({
+        s("/sd2/ROMs/snes/Chrono Trigger (USA).sfc"),
+        s("/sd2/ROMs/psx/Crash (Europe).chd"),
+        s("/sd2/ROMs/psx/Tekken (USA).chd"), s("/sd2/ROMs/psx/Tekken (Japan).chd"),
+        s("/sd2/ROMs/switch/Mario/main.nup"), s("/sd2/ROMs/switch/Zelda/main.nup"),
+        s("/sd2/ROMs/ps3/Demons/eboot.bin"),
+    });
+    // the same file on another card or in another folder
+    QCOMPARE(match.find(s("/sd1/ROMs/snes/Chrono Trigger (USA).sfc")), s("/sd2/ROMs/snes/Chrono Trigger (USA).sfc"));
+    QCOMPARE(match.find(s("/old/Super Nintendo/chrono trigger (usa).SFC")), s("/sd2/ROMs/snes/Chrono Trigger (USA).sfc"));
+    // another version of it in the same system's folder; not when two fit, not in another system
+    QCOMPARE(match.find(s("/sd1/ROMs/psx/Crash (USA) [!].cue")), s("/sd2/ROMs/psx/Crash (Europe).chd"));
+    QCOMPARE(match.find(s("/sd1/ROMs/psx/Tekken (Europe).cue")), QString());
+    QCOMPARE(match.find(s("/sd1/ROMs/gba/Crash (USA).gba")), QString());
+    // a name every game has: its folder decides
+    QCOMPARE(match.find(s("/sd1/switch/Zelda/main.nup")), s("/sd2/ROMs/switch/Zelda/main.nup"));
+    QCOMPARE(match.find(s("/sd1/switch/Metroid/main.nup")), QString());
+    QCOMPARE(match.find(s("android:com.example")), QString());
+    // the old file is still there (hidden game, folder taken out of the library): it keeps its history
+    QTemporaryDir dir;
+    QCOMPARE(match.find(write(dir, s("psx/Crash (Europe).chd"))), QString());
+}
+
+void test_GameFiles::missing_folders()
+{
+    namespace storage = deckos::storage;
+    QTemporaryDir dir;
+    const QString here = dir.path();
+    const QString gone = dir.filePath(QStringLiteral("card"));
+    storage::set_library_folders({ here, gone });
+    QCOMPARE(storage::missing_library_folders(), QStringList { gone });
+    QDir().mkpath(gone);
+    QVERIFY(storage::missing_library_folders().isEmpty());
+    storage::set_library_folders({});
+
+    QVERIFY(storage::is_inside(gone + QStringLiteral("/psx"), { gone }));
+    QVERIFY(storage::is_inside(gone, { gone }));
+    QVERIFY(!storage::is_inside(gone + QStringLiteral("2/psx"), { gone }));
+    QVERIFY(!storage::is_inside(gone, {}));
 }
 
 

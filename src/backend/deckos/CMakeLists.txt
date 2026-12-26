@@ -32,6 +32,8 @@ target_sources(pegasus-backend PRIVATE
     RomLibrary.h
     Scraper.cpp
     Scraper.h
+    Storage.cpp
+    Storage.h
     Trophies.cpp
     Trophies.h
     Updates.cpp

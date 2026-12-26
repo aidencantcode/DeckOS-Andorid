@@ -52,7 +52,12 @@ final class AchievementPopup {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static final class Def {
-        String title = "", description = "", icon = "";
+        String caption = "Achievement unlocked";
+        String title = "", description = "", icon = "", iconGray = "";
+        float rate = Float.NaN;
+        boolean hidden;
+        long earnedAt;
+        int order;
     }
 
     private static HandlerThread sThread;
@@ -60,6 +65,9 @@ final class AchievementPopup {
     private static int sGeneration;
     private static final List<File> sFiles = new ArrayList<>();
     private static final Map<String, Def> sDefs = new HashMap<>();
+    private static boolean sActive = false;     // the running game has GoldBerg
+    private static boolean sPopups = true;      // Settings: show the cards
+    private static long sStartedAt = 0;
     private static final Set<String> sEarned = new HashSet<>();
     private static final Map<String, Long> sStamps = new HashMap<>();
     // cards waiting while one is shown
@@ -78,6 +86,9 @@ final class AchievementPopup {
         JSONArray list = goldberg.optJSONArray("achievements");
         if (files == null || files.length() == 0)
             return;
+        sActive = true;
+        sPopups = goldberg.optBoolean("notify", true);
+        sStartedAt = System.currentTimeMillis();
         for (int i = 0; i < files.length(); i++)
             sFiles.add(new File(files.optString(i)));
         if (list != null) {
@@ -88,6 +99,11 @@ final class AchievementPopup {
                 d.title = a.optString("title", a.optString("name"));
                 d.description = a.optString("description", "");
                 d.icon = a.optString("icon", "");
+                d.iconGray = a.optString("iconGray", "");
+                d.rate = (float) a.optDouble("rate", Double.NaN);
+                d.hidden = a.optBoolean("hidden", false);
+                d.earnedAt = a.optLong("earnedTime", 0) * 1000;
+                d.order = i;
                 sDefs.put(a.optString("name"), d);
                 if (a.optBoolean("earned", false))
                     sEarned.add(a.optString("name"));
@@ -99,6 +115,67 @@ final class AchievementPopup {
         sWorker = new Handler(sThread.getLooper());
         sWorker.postDelayed(() -> poll(gen), POLL_MS);
         Log.i(Session.TAG, "achievements: watching " + sFiles.size() + " GoldBerg save file(s)");
+        MAIN.postDelayed(() -> announce(gen, 0), 6000);
+    }
+
+    /// a few seconds into the game: DeckOS knows it and follows its achievements
+    private static void announce(int gen, int tries) {
+        final Def d = new Def();
+        synchronized (AchievementPopup.class) {
+            if (gen != sGeneration || !sActive || !sPopups)
+                return;
+            if ((LaunchCover.showing() || !Session.gameFocused()) && tries < 30) { // the launch screen is still up
+                MAIN.postDelayed(() -> announce(gen, tries + 1), 1000);
+                return;
+            }
+            int total = sDefs.size(), earned = 0;
+            for (String name : sEarned) if (sDefs.containsKey(name)) earned++;
+            d.caption = total > 0 ? "Tracking achievements" : "GoldBerg";
+            d.title = Session.title;
+            d.description = total > 0 ? earned + " of " + total + " unlocked"
+                                      : "No achievement list yet: Properties › GoldBerg › Get the achievement list";
+            d.icon = Session.cover.startsWith("file:") ? android.net.Uri.parse(Session.cover).getPath() : "";
+        }
+        enqueue(d);
+    }
+
+    /// the running game is a Steam game with GoldBerg
+    static synchronized boolean active() { return sActive; }
+
+    /// the game has touched its GoldBerg save folder since it was started: GoldBerg runs in it
+    static synchronized boolean seenRunning() {
+        for (File f : sFiles) {
+            File dir = f.getParentFile();
+            if (f.lastModified() >= sStartedAt - 2000 || (dir != null && dir.lastModified() >= sStartedAt - 2000)) return true;
+        }
+        return false;
+    }
+
+    /// its achievements for Quick Access, like a RetroAchievements game's (earned ones first, newest on top)
+    static synchronized RaClient.Game snapshot() {
+        RaClient.Game g = new RaClient.Game();
+        g.title = Session.title;
+        g.console = "Steam · GoldBerg";
+        g.icon = "";
+        for (Map.Entry<String, Def> e : sDefs.entrySet()) {
+            Def d = e.getValue();
+            RaClient.Achievement a = new RaClient.Achievement();
+            a.earned = sEarned.contains(e.getKey());
+            boolean secret = d.hidden && !a.earned;
+            a.title = secret ? "Hidden achievement" : d.title;
+            a.description = secret ? "Keep playing to find out." : d.description;
+            a.iconPath = a.earned || d.iconGray.isEmpty() ? d.icon : d.iconGray;
+            a.rate = d.rate;
+            a.order = d.order;
+            a.earnedAt = d.earnedAt;
+            g.achievements.add(a);
+        }
+        java.util.Collections.sort(g.achievements, (a, b) -> {
+            if (a.earned != b.earned) return a.earned ? -1 : 1;
+            if (a.earned && a.earnedAt != b.earnedAt) return Long.compare(b.earnedAt, a.earnedAt);
+            return Integer.compare(a.order, b.order);
+        });
+        return g;
     }
 
     /// the session is over
@@ -108,6 +185,7 @@ final class AchievementPopup {
             sThread.quitSafely();
         sThread = null;
         sWorker = null;
+        sActive = false;
         sFiles.clear();
         sDefs.clear();
         sEarned.clear();
@@ -144,7 +222,8 @@ final class AchievementPopup {
                         d = new Def();
                         d.title = name;
                     }
-                    fresh.add(d);
+                    d.earnedAt = System.currentTimeMillis();
+                    if (sPopups) fresh.add(d);
                 }
             }
             if (sWorker != null)
@@ -189,7 +268,7 @@ final class AchievementPopup {
         }
         sShowing = true;
         Def d = sQueue.remove(0);
-        chime();
+        if (d.caption.equals("Achievement unlocked")) chime();
         if (!showCard(d)) {
             notify(d);
             MAIN.postDelayed(AchievementPopup::showNext, 600);
@@ -224,7 +303,7 @@ final class AchievementPopup {
 
         LinearLayout texts = new LinearLayout(ctx);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(ui.caps("Achievement unlocked"));
+        texts.addView(ui.caps(d.caption));
         TextView title = ui.text(d.title, 19, 0xFFFFFFFF, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -302,7 +381,7 @@ final class AchievementPopup {
         }
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CHANNEL) : new Notification.Builder(ctx);
         b.setSmallIcon(org.pegasus_frontend.android.R.drawable.deckos_ic_gamepad)
-         .setContentTitle("Achievement unlocked: " + d.title)
+         .setContentTitle(d.caption + ": " + d.title)
          .setContentText(d.description)
          .setAutoCancel(true);
         Bitmap bmp = loadIcon(d.icon, 128);

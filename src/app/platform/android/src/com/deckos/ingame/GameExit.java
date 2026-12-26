@@ -38,22 +38,32 @@ final class GameExit {
 
     /// there is a game to close (its package is known)
     static boolean possible() {
-        return Session.hasGame() && !Session.gamePackage.isEmpty();
+        return Session.hasGame() ? !Session.gamePackage.isEmpty() : OutsideApp.present();
     }
 
     /// ctx: the Quick Access panel's (the activity, the accessibility service or the app); dismiss
     /// removes the panel - under the black when there is one
     static void exit(Context ctx, Runnable dismiss) {
-        final String pkg = Session.gamePackage;
+        // an app DeckOS didn't start: it is closed, and Android's home screen comes instead of DeckOS
+        final boolean outside = !Session.hasGame();
+        final String pkg = outside ? OutsideApp.packageName() : Session.gamePackage;
         if (pkg.isEmpty())
             return;
         final Context app = ctx.getApplicationContext();
         Log.i(Session.TAG, "exit game: " + pkg);
         Runnable close = () -> {
-            Session.requestHomeAfterExit();
-            Session.onGameProcessGone(); // play time ends now, and the session ends with DeckOS back (not "running")
+            if (outside) {
+                OutsideApp.reset();
+            } else {
+                Session.requestHomeAfterExit();
+                Session.onGameProcessGone(); // play time ends now, and the session ends with DeckOS back (not "running")
+            }
             boolean stopped = Privileged.available() && Privileged.run("am force-stop " + Privileged.quote(pkg));
-            bringDeckOS(ctx);
+            if (outside) {
+                goHome(ctx);
+                sMain.postDelayed(FADE_OUT, 500);
+            }
+            else bringDeckOS(ctx);
             if (dismiss != null) dismiss.run();
             if (!stopped)
                 sMain.postDelayed(() -> killInBackground(app, pkg), 800);
@@ -66,6 +76,27 @@ final class GameExit {
     static void onFrontendResumed() {
         if (sBlack != null)
             sMain.postDelayed(FADE_OUT, 350); // a moment for DeckOS to draw its Home page
+    }
+
+    /// Android's home screen (DeckOS can be set as the home app itself: then another one)
+    private static void goHome(Context ctx) {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            android.content.pm.ResolveInfo def = pm.resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            if (def == null || def.activityInfo == null || def.activityInfo.packageName.equals(ctx.getPackageName())) {
+                for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(home, 0)) {
+                    if (r.activityInfo == null || r.activityInfo.packageName.equals(ctx.getPackageName())
+                        || r.activityInfo.packageName.equals("com.android.settings")) continue; // (its fallback home)
+                    home.setClassName(r.activityInfo.packageName, r.activityInfo.name);
+                    break;
+                }
+            }
+            ctx.startActivity(home);
+        }
+        catch (Exception e) {
+            Log.w(Session.TAG, "can't open the home screen: " + e);
+        }
     }
 
     private static void bringDeckOS(Context ctx) {

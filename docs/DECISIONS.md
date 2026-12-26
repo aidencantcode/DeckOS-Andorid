@@ -506,3 +506,21 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
 - **Boot animation:** `skip()` existed, but the theme takes the focus about a second in and buttons no longer reached it. `BootLayer` takes the focus back while the video plays. The video's `flushMode` is `LastFrame` (the default empties the picture at the end, leaving black to fade), and the fade starts 600 ms before the end.
 - **Controller shortcut:** `Session.frontendInFront` started as true, so a process Android restarted only for the accessibility service ignored the combo. It starts as false now. The menu opens from a posted call, because `onKeyEvent` has a time limit. An enabled service that isn't running is taken off `enabled_accessibility_services` and put back through PServer / root; one the user turned off is left alone.
 - **Underclocking:** removed whole (C++, Java, page, tests, boot receiver and permission) instead of hidden, since a new version should start from the updated ClusterTune. `Session.dropUnderclock` runs the saved stock script once if a profile was applied, then clears its settings. ClusterTune's license stays for the mode values and the PServer protocol.
+
+## 2026-12-26 — ROM folders that aren't there, and the library cache
+- **Decision:** a scan with a missing ROM folder keeps that folder's systems, marks the library incomplete, and never writes the cache. The last cache is shown meanwhile, even an outdated one. The folder is looked for every 3 s; then the library reloads.
+- **Why:** the owner's collections vanished until a restart. Android mounts the SD card after DeckOS starts, so the scan saw an empty card.
+- **Also:** the cache keeps a game's URI. Without it Android apps came back as files, with other keys for collections, hiding and play time.
+
+## 2026-12-26 — PC keyboard over games: injected keys, uhid mouse
+- **Decision:** a small helper process (`app_process`, root or PServer) injects key events and creates a mouse through `/dev/uhid`. The keyboard itself is an overlay window, touch only.
+- **Why:** a virtual USB keyboard would change Android's configuration (keyboard attached) and restart emulators that don't handle it. A mouse needs a real device for the pointer to appear.
+- **Right stick:** Android 14+: the accessibility service listens to the sticks while the keyboard is up; older: the helper reads `/dev/input`.
+
+## 2026-12-26 — Immersive mode through the status bar's disable flags
+- **Decision:** `cmd statusbar send-disable-flag recents notification-alerts statusbar-expansion` while DeckOS is in front, `none` when it isn't.
+- **Why:** screen pinning also blocks Home, which the owner uses to leave. These flags leave Home alone and need no system app, only PServer or root.
+
+## 2026-12-26 — Recomps in the Store: RecompLauncher's catalogue
+- **Decision:** read `https://recomplauncher.com/pc-catalog.json` (public, robots.txt allows everything) at most once a day with its ETag, and keep only the Android entries. APKs come from each project's own GitHub release; the signing certificate must match the catalogue's `android_sig`.
+- **Not used:** Quiver's API (its code and API package are "all rights reserved"); handheldports.com's downloads (robots.txt closes them to programs) — linked only.

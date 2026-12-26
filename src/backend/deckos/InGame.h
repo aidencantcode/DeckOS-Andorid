@@ -46,6 +46,8 @@ class InGame : public QObject {
     /// PServer / root: DeckOS can tell when a game ends, and stop it
     Q_PROPERTY(bool processTracking READ processTracking NOTIFY changed)
     /// play time counts while the game runs, like Steam (needs processTracking); off: only while it's in front
+    /// Settings › General: nothing of Android while DeckOS is in front (Immersive.java)
+    Q_PROPERTY(bool immersive READ immersive WRITE setImmersive NOTIFY changed)
     Q_PROPERTY(bool countWhileRunning READ countWhileRunning WRITE setCountWhileRunning NOTIFY changed)
 
     // the overlay's own settings (its Overlay tab shows the same values: Java Session prefs)
@@ -101,6 +103,13 @@ public:
     bool processTracking() const;
     bool countWhileRunning() const;
     void setCountWhileRunning(bool on);
+    bool immersive() const;
+    void setImmersive(bool on);
+    /// DECKOS: the library for OutsideApp.java, so it can tell which game an emulator opened outside DeckOS
+    /// runs: "path or URI <tab> title <tab> system" per line
+    void writeGameIndex();
+    /// games of the library that were played outside DeckOS: [{ key, start, seconds }], handed over once
+    QVariantList takeOutsideSessions();
     int overlayScale() const;
     void setOverlayScale(int percent);
     bool keepRunning() const;
@@ -220,6 +229,7 @@ private:
     bool m_left_front = false;
     bool m_background = false;     // DeckOS in front, the game still running behind it
     bool m_pc_count_running = true;
+    bool m_pc_immersive = false;
     int m_pc_hud = 0;
     bool m_pc_notification = true;
     bool m_pc_keep_loaded = true;

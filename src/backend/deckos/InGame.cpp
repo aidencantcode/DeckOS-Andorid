@@ -4,6 +4,7 @@
 #include "InGame.h"
 
 #include "Log.h"
+#include "Paths.h"
 #include "Goldberg.h"
 #include "RaMatcher.h"
 #include "model/Api.h"
@@ -12,6 +13,7 @@
 #include "model/gaming/Game.h"
 #include "model/gaming/GameFile.h"
 #include "model/memory/Memory.h"
+#include "utils/PathTools.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -27,8 +29,10 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QtConcurrent/QtConcurrent>
 
 #ifdef Q_OS_ANDROID
 #include <QtAndroidExtras/QAndroidJniEnvironment>
@@ -222,9 +226,57 @@ bool InGame::launchCover() const { DECKOS_GET(jni_bool("launchCover"), m_pc_cove
 int InGame::launchCoverSeconds() const { DECKOS_GET(jni_int("launchCoverSeconds"), m_pc_cover_seconds); }
 bool InGame::launchCoverPossible() const { DECKOS_GET(jni_bool("launchCoverPossible"), qEnvironmentVariableIsSet("DECKOS_COVER_DUMP")); }
 bool InGame::processTracking() const { DECKOS_GET(jni_bool("processTracking"), false); }
+bool InGame::immersive() const { DECKOS_GET(jni_bool("immersive"), m_pc_immersive); }
 bool InGame::countWhileRunning() const { DECKOS_GET(jni_bool("countWhileRunning"), m_pc_count_running); }
 
 #undef DECKOS_GET
+
+void InGame::setImmersive(bool on)
+{
+#ifdef Q_OS_ANDROID
+    jni_set_bool("setImmersive", on);
+#else
+    m_pc_immersive = on;
+#endif
+    emit changed();
+}
+
+void InGame::writeGameIndex()
+{
+    QString text;
+    for (const model::Game* game : m_api->allGames()->entries()) {
+        const auto& collections = game->collectionsModel()->entries();
+        const QString system = collections.empty() ? QString() : collections.front()->name();
+        for (const model::GameFile* file : game->filesModel()->entries()) {
+            const QString key = file->hasUri() ? file->uri() : ::clean_abs_path(file->fileinfo());
+            text += key + QLatin1Char('\t') + game->title().simplified() + QLatin1Char('\t') + system.simplified() + QLatin1Char('\n');
+        }
+    }
+    const QString path = paths::writableConfigDir() + QStringLiteral("/deckos/game-index.tsv");
+    QtConcurrent::run([text, path]() {
+        QFile old(path);
+        const QByteArray data = text.toUtf8();
+        if (!old.open(QIODevice::ReadOnly) || old.readAll() != data) {
+            old.close();
+            QSaveFile file(path);
+            if (!file.open(QIODevice::WriteOnly) || file.write(data) < 0 || !file.commit())
+                return;
+        }
+#ifdef Q_OS_ANDROID
+        QAndroidJniObject::callStaticMethod<void>(JNI_SESSION, "setGameIndex", "(Ljava/lang/String;)V",
+                                                  QAndroidJniObject::fromString(path).object<jstring>());
+#endif
+    });
+}
+
+QVariantList InGame::takeOutsideSessions()
+{
+#ifdef Q_OS_ANDROID
+    return QJsonDocument::fromJson(jni_string("takeOutsideSessions").toUtf8()).array().toVariantList();
+#else
+    return QJsonDocument::fromJson(qEnvironmentVariable("DECKOS_OUTSIDE_SESSIONS").toUtf8()).array().toVariantList(); // for testing
+#endif
+}
 
 void InGame::setCountWhileRunning(bool on)
 {

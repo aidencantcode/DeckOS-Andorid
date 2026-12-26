@@ -3,6 +3,19 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**Collections that stay, play time that is remembered, a PC keyboard over games, and a more Steam-like DeckOS.**
+- **Collections disappearing: the real cause is fixed.**
+  - When the SD card wasn't ready yet at start, DeckOS took its systems for deleted, removed them and remembered that. Now they stay, and the library refreshes when the card is there.
+  - On a quick start, Android apps got another internal name, so collections, hidden apps and play time didn't match them.
+- **Play time is remembered:** a game or collection that is removed and added again keeps its play time, also from another folder.
+- **Apps started outside DeckOS:** Quick Access recognises them, shows the library's game (or the app's name) and can quit them; that goes to Android's home screen. Play time of library games counts.
+- **Quick Access:**
+  - Achievements also shows GoldBerg (Steam) games: the list, what is unlocked, and whether GoldBerg is running in the game. A few seconds into such a game a card says "Tracking achievements".
+  - Wi-Fi and Bluetooth list the networks and devices around, with joining and pairing in the menu, and no longer hold up the interface.
+  - Brightness is in Performance. The "?" tab and "Return to DeckOS" are gone.
+  - The controller moves faster through the tabs, and each tab remembers where you were.
+- **PC keyboard over games** (root or the AYN / Retroid service): Ctrl, Alt, Win, F1-F12, arrows. Type by touch; the right stick moves a mouse pointer, R3 clicks, B or Start closes it.
+- **Joey64 (N64)** is supported: launching, and installing and updating it from its GitHub releases.
 
 ## 0.2.3 — 2026-12-22
 **A boot animation you can skip, a controller shortcut that keeps working, and underclocking taken out.**

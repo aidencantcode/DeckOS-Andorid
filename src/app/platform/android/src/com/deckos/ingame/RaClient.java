@@ -37,6 +37,7 @@ final class RaClient {
 
     static final class Achievement {
         String title = "", description = "", badge = "";
+        String iconPath = "";    // GoldBerg: a file (or address) instead of a RetroAchievements badge
         int points, order;
         float rate = Float.NaN;  // % of the game's players who have it
         boolean earned, hardcore;
@@ -118,6 +119,7 @@ final class RaClient {
     }
 
     static String badgeUrl(Achievement a) {
+        if (!a.iconPath.isEmpty()) return a.iconPath;
         return MEDIA + "/Badge/" + a.badge + (a.earned ? ".png" : "_lock.png");
     }
 
@@ -131,8 +133,11 @@ final class RaClient {
         POOL.execute(() -> {
             Bitmap bmp = null;
             try {
-                byte[] data = download(url);
-                bmp = BitmapFactory.decodeByteArray(data, 0, data.length);
+                if (url.startsWith("http")) {
+                    byte[] data = download(url);
+                    bmp = BitmapFactory.decodeByteArray(data, 0, data.length);
+                }
+                else bmp = localImage(url, 128);
             }
             catch (Exception ignored) {}
             if (bmp != null)

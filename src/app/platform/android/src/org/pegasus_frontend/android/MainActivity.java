@@ -77,6 +77,12 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
     }
 
     @Override
+    protected void onPause() {
+        com.deckos.ingame.Session.onFrontendPaused(this);
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         com.deckos.ingame.Session.onFrontendStopped(this);
