@@ -1,6 +1,7 @@
 TEMPLATE = subdirs
 
 SUBDIRS += \
+    community \
     feeds \
     gamefiles \
     gameoverrides \

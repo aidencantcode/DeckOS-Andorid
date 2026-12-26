@@ -52,8 +52,8 @@ FocusScope {
             }
         }
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 1; duration: 225; easing.type: Easing.OutQuad }
-            NumberAnimation { target: animatedContent; property: "scale"; to: 1.0; duration: 225; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 1; duration: 150; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "scale"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
         }
     }
 }

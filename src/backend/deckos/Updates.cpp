@@ -5,6 +5,7 @@
 
 #include "Log.h"
 #include "Paths.h"
+#include "Recomps.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -101,6 +102,7 @@ Updates::Updates(QObject* parent)
     , m_net(new QNetworkAccessManager(this))
     , m_timer(new QTimer(this))
     , m_save_timer(new QTimer(this))
+    , m_install_timer(new QTimer(this))
 {
     m_app.package = APP_ID;
     m_app.id = APP_ID;
@@ -109,9 +111,19 @@ Updates::Updates(QObject* parent)
     m_save_timer->setInterval(1000);
     connect(m_save_timer, &QTimer::timeout, this, &Updates::saveState);
 
+    m_install_timer->setInterval(2000);
+    connect(m_install_timer, &QTimer::timeout, this, &Updates::checkInstalling);
+
     loadCatalog();
     loadState();
     refreshInstalled();
+
+    // DECKOS: installers from last time: DeckOS was closed, or updated itself. A fresh one may still be
+    // read by Android's installer, so those go a little later. And all of them when DeckOS is closed.
+    cleanDownloads(false);
+    QTimer::singleShot(10 * MINUTE, this, [this]() { cleanDownloads(false); });
+    if (qApp)
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() { cleanDownloads(true); });
 
     // by itself: a while after start, then every hour whether 12 hours have passed
     m_timer->setInterval(60 * MINUTE);
@@ -258,6 +270,15 @@ void Updates::loadState()
             d = m;
         }
     }
+    // DECKOS: "downloaded" ones whose installer was deleted when DeckOS closed: nothing left to show
+    m_downloads.erase(std::remove_if(m_downloads.begin(), m_downloads.end(), [](const QVariant& d) {
+        return d.toMap().value(QStringLiteral("state")).toString() == QLatin1String("ready");
+    }), m_downloads.end());
+    const QJsonObject have = o.value(QStringLiteral("have")).toObject();
+    for (auto it = have.begin(); it != have.end(); ++it) {
+        const QJsonObject h = it.value().toObject();
+        m_have.insert(it.key(), { h.value(QStringLiteral("latest")).toString(), qint64(h.value(QStringLiteral("installedAt")).toDouble()) });
+    }
 }
 
 void Updates::saveState()
@@ -272,8 +293,13 @@ void Updates::saveState()
     };
     keep(m_app);
     for (const Entry& e : qAsConst(m_entries))
-        keep(e);
+        if (!e.recomp) // their catalogue is kept by Recomps
+            keep(e);
+    QJsonObject have;
+    for (auto it = m_have.cbegin(); it != m_have.cend(); ++it)
+        have.insert(it.key(), QJsonObject { { QStringLiteral("latest"), it->latest }, { QStringLiteral("installedAt"), double(it->installedAt) } });
     QJsonObject o;
+    o.insert(QStringLiteral("have"), have);
     o.insert(QStringLiteral("autoCheck"), m_auto);
     o.insert(QStringLiteral("silentInstall"), m_silent);
     o.insert(QStringLiteral("lastCheck"), double(m_last_check));
@@ -290,20 +316,108 @@ void Updates::saveState()
 void Updates::refreshInstalled()
 {
 #ifdef Q_OS_ANDROID
-    const QAndroidJniObject ctx = QtAndroid::androidContext();
-    for (Entry& e : m_entries) {
-        const QString json = QAndroidJniObject::callStaticObjectMethod(
-            JNI_PACKAGES, "info", "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;",
-            ctx.object(), QAndroidJniObject::fromString(e.package).object<jstring>()).toString();
-        const QJsonObject o = QJsonDocument::fromJson(json.toUtf8()).object();
-        e.installed = o.value(QStringLiteral("installed")).toBool();
-        e.installedVersion = o.value(QStringLiteral("version")).toString();
-        e.installer = o.value(QStringLiteral("installer")).toString();
-        e.installedAt = qint64(o.value(QStringLiteral("updated")).toDouble());
-    }
+    // DECKOS: one question for all of them (there are hundreds with the recomps)
+    QStringList packages;
+    for (const Entry& e : qAsConst(m_entries))
+        if (packages.isEmpty() || packages.last() != e.package)
+            packages << e.package;
+    const QString json = QAndroidJniObject::callStaticObjectMethod(
+        JNI_PACKAGES, "infos", "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;",
+        QtAndroid::androidContext().object(), QAndroidJniObject::fromString(packages.join(QLatin1Char(','))).object<jstring>()).toString();
+    applyInstalled(QJsonDocument::fromJson(json.toUtf8()).object().toVariantMap());
 #endif
     m_app.installed = true;
     m_app.installedVersion = appVersion();
+}
+
+void Updates::applyInstalled(const QVariantMap& infos)
+{
+    for (Entry& e : m_entries) {
+        const auto it = infos.constFind(e.package);
+        const QVariantMap o = it != infos.cend() ? it->toMap() : QVariantMap();
+        e.installed = !o.isEmpty();
+        e.installedVersion = o.value(QStringLiteral("version")).toString();
+        e.installedCode = o.value(QStringLiteral("code")).toLongLong();
+        e.installer = o.value(QStringLiteral("installer")).toString();
+        e.installedAt = o.value(QStringLiteral("updated")).toLongLong();
+    }
+    emit installedChanged();
+}
+
+bool Updates::outdated(const Entry& e) const
+{
+    if (!e.installed || e.latest.isEmpty())
+        return false;
+    if (e.recomp && e.versionCode > 0 && e.installedCode > 0)
+        return e.versionCode > e.installedCode;
+    // DeckOS installed this very release (or found out that it is the installed one)
+    const auto have = m_have.constFind(e.id);
+    if (have != m_have.cend() && have->latest == e.latest && e.installedAt >= have->installedAt)
+        return false;
+    // another build under the same package name can't tell which one is installed: no update offers
+    if (e.id != e.package && !e.recomp)
+        return false;
+    // a version number on both sides; else (Vita3K's "continuous" release) by date
+    static const QRegularExpression digit(QStringLiteral("\\d"));
+    const bool numbers = e.installedVersion.contains(digit) && e.latest.contains(digit);
+    return numbers ? compareVersions(e.installedVersion, e.latest) < 0
+                   : (e.published > 0 && e.installedAt > 0 && e.published > e.installedAt + 24 * 3600 * 1000LL);
+}
+
+void Updates::setRecomps(const QVariantList& items)
+{
+    QHash<QString, Entry> old;
+    for (const Entry& e : qAsConst(m_entries))
+        if (e.recomp) old.insert(e.id, e);
+    m_entries.erase(std::remove_if(m_entries.begin(), m_entries.end(), [](const Entry& e) { return e.recomp; }), m_entries.end());
+    for (const QVariant& v : items) {
+        const QVariantMap m = v.toMap();
+        Entry e = old.value(m.value(QStringLiteral("id")).toString()); // a running download goes on
+        e.recomp = true;
+        e.id = m.value(QStringLiteral("id")).toString();
+        e.package = m.value(QStringLiteral("package")).toString();
+        e.name = m.value(QStringLiteral("name")).toString();
+        e.github = m.value(QStringLiteral("repo")).toString();
+        e.asset = m.value(QStringLiteral("asset")).toString();
+        e.page = QStringLiteral("https://github.com/") + e.github;
+        if (e.state.isEmpty() || e.state == QLatin1String("installed") || e.state == QLatin1String("error")) {
+            e.tag = m.value(QStringLiteral("tag")).toString();
+            e.sig = m.value(QStringLiteral("sig")).toString();
+            e.latest = m.value(QStringLiteral("version")).toString();
+            if (e.latest.isEmpty()) e.latest = version_of(e.tag);
+            e.versionCode = m.value(QStringLiteral("versionCode")).toLongLong();
+            e.minSdk = m.value(QStringLiteral("minSdk")).toInt();
+            e.downloadUrl.clear();
+        }
+        e.systems = QStringList { m.value(QStringLiteral("system")).toString() };
+        m_entries.append(e);
+    }
+    refreshInstalled();
+}
+
+QVariantMap Updates::state(const QString& id)
+{
+    const Entry* e = entry(id);
+    return e ? toMap(*e) : QVariantMap();
+}
+
+QStringList Updates::installedRecomps() const
+{
+    QStringList out;
+    for (const Entry& e : m_entries)
+        if (e.recomp && e.installed) out << e.id;
+    return out;
+}
+
+void Updates::start(const QString& id)
+{
+    const Entry* e = entry(id);
+    if (!e || !e->installed)
+        return;
+#ifdef Q_OS_ANDROID
+    QAndroidJniObject::callStaticMethod<void>(JNI_PACKAGES, "start", "(Landroid/content/Context;Ljava/lang/String;)V",
+        QtAndroid::androidContext().object(), QAndroidJniObject::fromString(e->package).object<jstring>());
+#endif
 }
 
 Updates::Entry* Updates::entry(const QString& id)
@@ -335,16 +449,8 @@ QVariantMap Updates::toMap(const Entry& e) const
 {
     const bool store = e.installer == QLatin1String("com.android.vending");
     const bool downloadable = !e.downloadUrl.isEmpty();
-    bool update = false;
-    // another build under the same package name can't tell which one is installed: no update offers
     const bool main_build = e.id == e.package;
-    if (main_build && e.installed && !e.latest.isEmpty()) {
-        // a version number on both sides; else (Vita3K's "continuous" release) by date
-        static const QRegularExpression digit(QStringLiteral("\\d"));
-        const bool numbers = e.installedVersion.contains(digit) && e.latest.contains(digit);
-        update = numbers ? compareVersions(e.installedVersion, e.latest) < 0
-                         : (e.published > 0 && e.installedAt > 0 && e.published > e.installedAt + 24 * 3600 * 1000LL);
-    }
+    const bool update = outdated(e);
     QVariantMap m;
     m.insert(QStringLiteral("id"), e.id);
     m.insert(QStringLiteral("package"), e.package);
@@ -358,7 +464,9 @@ QVariantMap Updates::toMap(const Entry& e) const
     m.insert(QStringLiteral("latest"), e.latest);
     m.insert(QStringLiteral("update"), update);
     m.insert(QStringLiteral("fromStore"), store);
-    m.insert(QStringLiteral("canInstall"), downloadable && !store);
+    m.insert(QStringLiteral("canInstall"), (downloadable || (e.recomp && !e.tag.isEmpty())) && !store);
+    m.insert(QStringLiteral("recomp"), e.recomp);
+    m.insert(QStringLiteral("tooNew"), e.minSdk > device_sdk()); // needs a newer Android
     // DECKOS: DeckOS downloads it once its newest release is known (before the first check too)
     m.insert(QStringLiteral("hasDownload"), (!e.github.isEmpty() && !e.asset.isEmpty()) || !e.urlTemplate.isEmpty());
     m.insert(QStringLiteral("page"), e.page);
@@ -382,7 +490,7 @@ QVariantList Updates::emulators() const
 {
     QVariantList out;
     for (const Entry& e : m_entries)
-        out.append(toMap(e));
+        if (!e.recomp) out.append(toMap(e));
     // installed first, deprecated last, then by name
     std::stable_sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
         const QVariantMap x = a.toMap(), y = b.toMap();
@@ -398,16 +506,14 @@ QVariantList Updates::emulators() const
 QVariantList Updates::emulatorUpdates() const
 {
     QVariantList out;
-    for (const Entry& e : m_entries) {
-        const QVariantMap m = toMap(e);
-        if (m.value(QStringLiteral("update")).toBool())
-            out.append(m);
-    }
+    for (const Entry& e : m_entries)
+        if (outdated(e)) out.append(toMap(e));
     return out;
 }
 
 void Updates::emitFor(const QString& id)
 {
+    emit stateChanged(id);
     if (id == APP_ID) {
         emit appChanged();
     }
@@ -459,11 +565,14 @@ void Updates::done(QNetworkReply* reply, const QString& failure)
 void Updates::check(bool force)
 {
     m_error.clear();
+    emit checkStarted();
     refreshInstalled();
     emit emulatorsChanged();
     emit emulatorUpdatesChanged();
     fetchApp(force);
     for (Entry& e : m_entries) {
+        if (e.recomp)
+            continue; // the catalogue knows their newest versions
         if (!e.installed && !e.latest.isEmpty() && now_ms() - m_fetched.value(e.id, 0) < NOT_INSTALLED_EVERY)
             continue;
         fetchEntry(e, force);
@@ -616,22 +725,79 @@ void Updates::applyRelease(const QString& id, const QJsonArray& releases)
 void Updates::onAppActive()
 {
     refreshInstalled();
-    bool changed = false;
+    checkInstalling();
+    emit emulatorsChanged();
+    emit emulatorUpdatesChanged();
+    emit settingsChanged(); // "Install unknown apps" may have been allowed meanwhile
+}
+
+// DECKOS: Android tells nobody when an installer is done, and an install without a screen never leaves
+// DeckOS, so nothing noticed and the same version was offered (and downloaded) again. Looked at every two
+// seconds while one is open, and whenever DeckOS is in front again.
+void Updates::checkInstalling()
+{
+    bool open = false;
+    for (const Entry& e : qAsConst(m_entries))
+        open |= e.state == QLatin1String("installing");
+    if (!open) {
+        m_install_timer->stop();
+        return;
+    }
+    refreshInstalled();
+    QStringList done_ids;
     for (Entry& e : m_entries) {
-        if (e.state == QLatin1String("installing") && e.installed && compareVersions(e.installedVersion, e.latest) >= 0) {
-            e.state = QStringLiteral("installed");
-            e.error.clear();
-            if (!e.file.isEmpty()) QFile::remove(e.file);
-            recordDownload(e.id, e.name, QStringLiteral("installed"), e.size, e.size, QString(), QString());
-            emit notice(e.name + QStringLiteral(" updated"), QStringLiteral("Version ") + e.installedVersion + QStringLiteral(" is installed"));
-            changed = true;
+        if (e.state != QLatin1String("installing"))
+            continue;
+        if (e.installed && e.installedAt >= e.installStarted) {
+            finishInstall(e, false);
+            done_ids << e.id;
+        }
+        else if (now_ms() - e.installStarted > 5 * MINUTE) { // the installer was closed: it can be opened again
+            e.state = QFileInfo::exists(e.file) ? QStringLiteral("ready") : QString();
+            done_ids << e.id;
         }
     }
-    if (changed) {
-        emit emulatorsChanged();
-        emit emulatorUpdatesChanged();
+    for (const QString& id : qAsConst(done_ids))
+        emitFor(id);
+}
+
+void Updates::finishInstall(Entry& e, bool was_there)
+{
+    e.state = QStringLiteral("installed");
+    e.error.clear();
+    m_have.insert(e.id, { e.latest, e.installedAt });
+    removeFile(e);
+    recordDownload(e.id, e.name + QLatin1Char(' ') + e.latest, QStringLiteral("installed"), e.size, e.size, QString(), QString());
+    emit notice(e.name, was_there ? QStringLiteral("You already have the newest version (%1)").arg(e.installedVersion)
+                                  : QStringLiteral("Version %1 is installed").arg(e.installedVersion));
+    m_save_timer->start();
+}
+
+void Updates::removeFile(Entry& e)
+{
+    if (!e.file.isEmpty())
+        QFile::remove(e.file);
+    e.file.clear();
+}
+
+void Updates::cleanDownloads(bool all)
+{
+    QStringList used;
+    for (const Entry& e : qAsConst(m_entries)) used << e.file;
+    used << m_app.file;
+    for (const QFile* f : qAsConst(m_files)) used << f->fileName();
+    qint64 freed = 0;
+    for (const QFileInfo& f : QDir(download_dir()).entryInfoList(QDir::Files)) {
+        const bool fresh = f.lastModified().msecsTo(QDateTime::currentDateTime()) < 10 * MINUTE;
+        if (!all && (fresh || used.contains(f.absoluteFilePath())))
+            continue;
+        if (all && m_install_timer->isActive() && fresh && used.contains(f.absoluteFilePath()))
+            continue; // Android is installing it right now: the next start removes it
+        if (QFile::remove(f.absoluteFilePath()))
+            freed += f.size();
     }
-    emit settingsChanged(); // "Install unknown apps" may have been allowed meanwhile
+    if (freed > 0)
+        Log::info(LOGMSG("Updates: removed old installers (%1)").arg(human_size(freed)));
 }
 
 
@@ -664,7 +830,48 @@ void Updates::updateEmulator(const QString& package)
         install(package);
         return;
     }
-    startDownload(package);
+    if (e->recomp && e->downloadUrl.isEmpty())
+        resolveRecomp(package);
+    else
+        startDownload(package);
+}
+
+// the catalogue has the release's tag and a pattern for the APK's name: GitHub says which file that is
+void Updates::resolveRecomp(const QString& id)
+{
+    Entry* e = entry(id);
+    if (!e)
+        return;
+    if (!e->asset.isEmpty() && !e->asset.contains(QLatin1Char('*'))) {
+        e->downloadUrl = QStringLiteral("https://github.com/%1/releases/download/%2/%3").arg(e->github, e->tag,
+            QString::fromLatin1(QUrl::toPercentEncoding(e->asset)));
+        startDownload(id);
+        return;
+    }
+    e->progress = 0;
+    setState(id, QStringLiteral("downloading"));
+    QNetworkReply* reply = githubGet(QStringLiteral("repos/%1/releases/tags/%2").arg(e->github, QString::fromLatin1(QUrl::toPercentEncoding(e->tag))));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QJsonArray assets = QJsonDocument::fromJson(reply->readAll()).object().value(QStringLiteral("assets")).toArray();
+        done(reply);
+        Entry* e = entry(id);
+        if (!e)
+            return;
+        const QRegularExpression rx(recomps::asset_pattern(e->asset), QRegularExpression::CaseInsensitiveOption);
+        for (const QJsonValue& v : assets) {
+            const QJsonObject a = v.toObject();
+            if (!rx.match(a.value(QStringLiteral("name")).toString()).hasMatch())
+                continue;
+            e->downloadUrl = a.value(QStringLiteral("browser_download_url")).toString();
+            e->size = qint64(a.value(QStringLiteral("size")).toDouble());
+            startDownload(id);
+            return;
+        }
+        setState(id, QStringLiteral("error"), status == 403 || status == 429
+            ? QStringLiteral("GitHub's hourly limit was reached: try again in a while")
+            : status == 200 ? QStringLiteral("The project's release has no APK any more") : QStringLiteral("GitHub couldn't be reached"));
+    });
 }
 
 void Updates::openPage(const QString& package)
@@ -830,6 +1037,38 @@ void Updates::startDownload(const QString& id)
         delete f;
         e->file = path;
         e->progress = 1;
+#ifdef Q_OS_ANDROID
+        // DECKOS: look into the APK before Android does. The version that is installed already isn't installed
+        // again; a port must carry the signature its catalogue entry names; and an app signed by someone else
+        // can't be replaced (Android would only say "App not installed").
+        const QJsonObject apk = QJsonDocument::fromJson(QAndroidJniObject::callStaticObjectMethod(JNI_PACKAGES, "apkInfo",
+            "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;", QtAndroid::androidContext().object(),
+            QAndroidJniObject::fromString(path).object<jstring>()).toString().toUtf8()).object();
+        QString wrong;
+        if (apk.isEmpty())
+            wrong = QStringLiteral("The download isn't a working APK");
+        else if (e->recomp && (apk.value(QStringLiteral("package")).toString() != e->package || apk.value(QStringLiteral("sig")).toString() != e->sig))
+            wrong = QStringLiteral("Not installed: the file isn't signed by the project's developer");
+        else if (apk.value(QStringLiteral("otherSigner")).toBool())
+            wrong = QStringLiteral("The installed one is signed by someone else: uninstall it first");
+        if (!wrong.isEmpty()) {
+            removeFile(*e);
+            setState(id, QStringLiteral("error"), wrong);
+            recordDownload(id, title, QStringLiteral("error"), 0, 0, QString(), wrong);
+            notify(wrong, -2);
+            emit notice(title, wrong);
+            return;
+        }
+        refreshInstalled();
+        if (id != APP_ID && e->installed && e->installer != QLatin1String("com.android.vending")
+            && qint64(apk.value(QStringLiteral("code")).toDouble()) == e->installedCode
+            && apk.value(QStringLiteral("version")).toString() == e->installedVersion) {
+            finishInstall(*e, true);
+            notify(QStringLiteral("Already installed"), 101);
+            emitFor(id);
+            return;
+        }
+#endif
         setState(id, QStringLiteral("ready"));
         recordDownload(id, title, QStringLiteral("ready"), size, size, path, QString());
         notify(QStringLiteral("Downloaded - installing"), 101);
@@ -849,8 +1088,11 @@ void Updates::install(const QString& id)
         JNI_PACKAGES, "install", "(Landroid/content/Context;Ljava/lang/String;ZLjava/lang/String;)I",
         QtAndroid::androidContext().object(), QAndroidJniObject::fromString(e->file).object<jstring>(),
         jboolean(m_silent && privileged()), QAndroidJniObject::fromString(thenStart).object<jstring>());
-    if (r == 0)
+    if (r == 0) {
+        e->installStarted = now_ms() - 2000;
         setState(id, QStringLiteral("installing"));
+        m_install_timer->start();
+    }
     else if (r == 1)
         setState(id, QStringLiteral("ready"), QStringLiteral("Allow DeckOS to install apps (Android's setting is open), then press Install again"));
     else

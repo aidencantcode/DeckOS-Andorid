@@ -157,6 +157,10 @@ DeckSettingsPage {
                  desc: function () { return scraper.theGamesDbAllowance >= 0 ? scraper.theGamesDbAllowance + " lookups left this month" : "Descriptions, release dates and box art" },
                  value: function () { return scraper.theGamesDbKey !== "" ? "Set" : "Not set" },
                  activate: function () { keyEntry.target = "tgdb"; keyEntry.title = "TheGamesDB API key"; keyEntry.open(scraper.theGamesDbKey) } })
+        r.push({ type: "button", label: "YouTube API key",
+                 desc: "Optional: YouTube videos inside a game's Community tab. Free key: console.cloud.google.com > YouTube Data API v3",
+                 value: function () { return scraper.youtubeKey !== "" ? "Set" : "Not set" },
+                 activate: function () { keyEntry.target = "youtube"; keyEntry.title = "YouTube API key"; keyEntry.open(scraper.youtubeKey) } })
         r.push({ type: "button", label: "Load keys from a file",
                  desc: "Reads " + scraper.keysFilePath(),
                  activate: function () { scrapingPage.importKeys() } })
@@ -174,6 +178,7 @@ DeckSettingsPage {
         onAccepted: {
             if (target === "sgdb") scrapingPage.scraper.steamGridDbKey = text
             else if (target === "tgdb") scrapingPage.scraper.theGamesDbKey = text
+            else if (target === "youtube") scrapingPage.scraper.youtubeKey = text
             goToZone(1)
         }
     }

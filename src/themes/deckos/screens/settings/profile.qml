@@ -1,4 +1,4 @@
-// DECKOS: Settings > Profile - the name and picture shown in the STEAM side menu and the top bar,
+// DECKOS: Settings > Profile - the name and picture shown in the top bar and on the account page,
 // plus the accounts DeckOS can show (RetroAchievements now, a public Steam profile later).
 import QtQuick 2.15
 import "parts"
@@ -19,7 +19,7 @@ DeckSettingsPage {
     rows: [
         { type: "section", label: "You" },
         { type: "button", label: "Name",
-          desc: "Shown in the side menu",
+          desc: "Shown in the top bar and on your account page",
           value: function () { return th && th.profileName !== "" ? th.profileName : "Not set" },
           activate: function () { nameEntry.open(th ? th.profileName : "") } },
         { type: "button", label: "Picture",
@@ -60,7 +60,7 @@ DeckSettingsPage {
     TextEntry {
         id: nameEntry
         title: "Your name"
-        hint: "Shown in the side menu and the top bar."
+        hint: "Shown in the top bar and on your account page."
         maxLength: 32
         onAccepted: {
             if (th) th.profileName = text.trim()

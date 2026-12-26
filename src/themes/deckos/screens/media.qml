@@ -168,6 +168,14 @@ FocusScope {
         }
     }
 
+    // DECKOS: the game of the picture on screen, and the way to its page
+    readonly property var shownGame: fullscreenView && gridModel[currentScreenshotIndex] ? gridModel[currentScreenshotIndex].game : null
+    function goToGame() {
+        if (!shownGame) return
+        theme.currentGame = shownGame
+        theme.openPage(8) // B there comes back here
+    }
+
     function toggleFullscreen(data) {
         if (fullscreenView) {
         fullimageAnim.start()
@@ -236,10 +244,13 @@ FocusScope {
             if (api.keys.isCancel(event) || event.key === Qt.Key_Escape || event.key === Qt.Key_B) {
                 toggleFullscreen(null)
                 event.accepted = true
-            } else if (api.keys.isPrevPage(event)) {
+            } else if (api.keys.isAccept(event) && !event.isAutoRepeat) { // DECKOS
+                root.goToGame()
+                event.accepted = true
+            } else if (event.key === Qt.Key_Left || api.keys.isPrevPage(event)) {
                 if (currentScreenshotIndex > 0) currentScreenshotIndex--
                 event.accepted = true
-            } else if (api.keys.isNextPage(event)) {
+            } else if (event.key === Qt.Key_Right || api.keys.isNextPage(event)) {
                 if (currentScreenshotIndex < gridView.model.length - 1) currentScreenshotIndex++
                 event.accepted = true
             }
@@ -375,7 +386,7 @@ FocusScope {
                 anchors {
                     left: parent.left; right: parent.right
                     top: parent.top; bottom: parent.bottom
-                    topMargin: 95; bottomMargin: 115
+                    topMargin: 95; bottomMargin: 205
                     leftMargin: 40; rightMargin: 40
                 }
 
@@ -384,6 +395,44 @@ FocusScope {
                     source: gridView.model[currentScreenshotIndex] ? gridView.model[currentScreenshotIndex].screenshot : ""
                     fillMode: Image.PreserveAspectFit
                     smooth: true
+                }
+            }
+
+            // DECKOS: which game this is, and "Go to game page" (A)
+            Rectangle {
+                z: 3
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 95 }
+                height: 104
+                visible: !!root.shownGame
+                color: "#e6181b20"
+                Image {
+                    id: shownArt
+                    x: 40
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 56; height: 78
+                    source: root.shownGame ? theme.thumb(theme.getAssetSource("poster", root.shownGame)) : ""
+                    sourceSize: Qt.size(112, 156)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    visible: status === Image.Ready
+                }
+                Column {
+                    anchors { left: parent.left; leftMargin: shownArt.visible ? 118 : 40; right: goButton.left; rightMargin: 30; verticalCenter: parent.verticalCenter }
+                    spacing: 5
+                    Text { width: parent.width; text: root.shownGame ? root.shownGame.title : ""; color: "white"; elide: Text.ElideRight; font.family: bold.name; font.pixelSize: 27 }
+                    Text {
+                        width: parent.width
+                        text: (root.shownGame && root.shownGame.collections.count > 0 ? root.shownGame.collections.get(0).name + "   ·   " : "") + (currentScreenshotIndex + 1) + " / " + gridModel.length
+                        color: "#a0a5ab"; elide: Text.ElideRight; font.family: bold.name; font.pixelSize: 19
+                    }
+                }
+                Rectangle {
+                    id: goButton
+                    anchors { right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter }
+                    width: goText.implicitWidth + 60; height: 60; radius: 3
+                    color: theme.accent
+                    Text { id: goText; anchors.centerIn: parent; text: "Go to game page"; color: "white"; font.family: bold.name; font.pixelSize: 23 }
+                    MouseArea { anchors.fill: parent; onClicked: root.goToGame() }
                 }
             }
 
@@ -658,7 +707,8 @@ FocusScope {
             Keys.onLeftPressed: if (currentIndex > 0) { currentIndex--; sNav.stop(); sNav.play() }
             Keys.onRightPressed: if (currentIndex < 3) { currentIndex++; sNav.stop(); sNav.play() }
             Keys.onPressed: if (event.key === Qt.Key_Return || api.keys.isAccept(event)) {
-                if (root.focusZone === 0 && currentIndex === 0) {
+                if (root.focusZone === 0 && currentIndex === 3) theme.openPage(15) // DECKOS: the account page
+                    else if (root.focusZone === 0 && currentIndex === 0) {
                     theme.openPage(9)
                 }
             }
@@ -939,6 +989,7 @@ FocusScope {
                 MouseArea {
                     anchors.fill: parent
                     onClicked: if (!root.closeMenuVisible) {
+                        if (theme) theme.openPage(15) // DECKOS: the account page
                         root.goToZone(0)
                         sNav.stop()
                         sNav.play()
@@ -970,7 +1021,7 @@ FocusScope {
             anchors.fill: parent
             source: bottomAreaSource
             radius: 150
-            visible: !theme.highContrastBottomBar
+            visible: theme.glassBars && !theme.highContrastBottomBar
             samples: 64
             transparentBorder: false
         }
@@ -978,7 +1029,7 @@ FocusScope {
         Rectangle {
             anchors.fill: parent
             color: "black"
-            opacity: theme.highContrastBottomBar ? 1.0 : (leftBar.isOpen || root.closeMenuVisible || root.selectGamesMenuVisible ? 0.9 : 0.6)
+            opacity: theme.highContrastBottomBar ? 1.0 : (leftBar.isOpen || root.closeMenuVisible || root.selectGamesMenuVisible ? 0.9 : (theme.glassBars ? 0.6 : 0.86))
             Behavior on opacity { NumberAnimation { duration: 150 } }
         }
 
@@ -1136,6 +1187,8 @@ FocusScope {
         FastBlur {
             anchors.fill: parent
             source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
             radius: 50
             transparentBorder: false
         }
@@ -1161,7 +1214,7 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: 150 } }
 
         property int currentButtonIndex: 0
-        property var buttons: [exitButton, cancelButton]
+        property var buttons: [exitButton, cancelButton1]
 
         Item {
             id: closeMenuOverlay
@@ -1176,6 +1229,8 @@ FocusScope {
             FastBlur {
                 anchors.fill: parent
                 source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
                 radius: 50
                 transparentBorder: false
             }
@@ -1352,6 +1407,8 @@ FocusScope {
             FastBlur {
                 anchors.fill: parent
                 source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
                 radius: 50
                 transparentBorder: false
             }
@@ -2243,7 +2300,7 @@ FocusScope {
 
         Rectangle {
             id: menuPanel
-            width: parent.width * 0.25
+            width: parent.width * 0.25 * (root.theme ? root.theme.menuScale : 1)
             height: parent.height
             color: "#181B20"
             radius: 0
@@ -2251,22 +2308,16 @@ FocusScope {
             z: 1000
             x: leftBar.isOpen ? width * 0.2 : 0
             opacity: leftBar.isOpen ? 1 : 0
-            Behavior on x { NumberAnimation { duration: 800; easing.type: Easing.OutBack } }
+            Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 0 } }
 
-            ProfileBadge { // DECKOS: user picture + name (Settings > Profile)
-                theme: root.theme
-                anchors.left: parent.left; anchors.leftMargin: 40
-                anchors.right: parent.right; anchors.rightMargin: 20
-                y: parent.height * 0.105; height: parent.height * 0.075
-            }
             Column {
                 id: buttonColumn
                 anchors {
                     left: parent.left
                     top: parent.top
                     leftMargin: 0
-                    topMargin: parent.height * 0.2 /* DECKOS: was 0.11, room for the profile */
+                    topMargin: parent.height * 0.11
                 }
                 spacing: 0
             }
@@ -2280,7 +2331,7 @@ FocusScope {
                 property string title: ""
                 property int buttonIndex: 0
                 width: menuPanel.width
-                height: Math.min(106, menuPanel.height * 0.085) /* DECKOS: was 106 */
+                height: Math.min(106, menuPanel.height * 0.085) * (root.theme ? Math.min(1, root.theme.menuScale * 1.05) : 1) /* DECKOS: was 106 */
 
                 property bool isFocused: leftBar.isOpen && leftBar.currentIndex === buttonIndex // DECKOS: the selected button, not Qt focus (which can drift)
 
@@ -2432,16 +2483,16 @@ FocusScope {
             }
         }
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 1; duration: 225; easing.type: Easing.OutQuad }
-            NumberAnimation { target: animatedContent; property: "scale"; to: 1.0; duration: 225; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 1; duration: 150; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "scale"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
         }
     }
 
     SequentialAnimation {
         id: exitAnim
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 0; duration: 225; easing.type: Easing.InQuad }
-            NumberAnimation { target: animatedContent; property: "scale"; to: 0.95; duration: 225; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 0; duration: 90; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "scale"; to: 0.95; duration: 90; easing.type: Easing.InQuad }
         }
         ScriptAction {
             script: theme.finalizeNavigation(nextPageIndex)
@@ -2451,8 +2502,8 @@ FocusScope {
     SequentialAnimation {
         id: fullimageAnim
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 0; duration: 225; easing.type: Easing.InQuad }
-            NumberAnimation { target: animatedContent; property: "scale"; to: 0.95; duration: 225; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 0; duration: 90; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "scale"; to: 0.95; duration: 90; easing.type: Easing.InQuad }
         }
     }
     

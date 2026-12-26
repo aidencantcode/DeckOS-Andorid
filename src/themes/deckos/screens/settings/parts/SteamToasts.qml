@@ -9,7 +9,7 @@ Item {
     id: toasts
 
     /// 1080p canvas unit: the cards keep their size on any screen
-    readonly property real unit: height / 1080
+    readonly property real unit: height / 1080 * ((typeof root !== "undefined" && root && root.areaScale) ? (root.areaScales, root.areaScale("toasts")) : 1)
 
     function notify(n) {
         var id = n.id ? String(n.id) : "n" + Date.now()

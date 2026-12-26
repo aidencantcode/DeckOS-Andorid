@@ -43,8 +43,28 @@ DeckSettingsPage {
         Internal.settings.hideDelayAfterLaunch = hideDelays[(hideDelayIndex() + step + n) % n].value
     }
 
+    // DECKOS 0.2.4: Size. One slider for everything and one per area; A puts the standard size back
+    readonly property var areas: [
+        ["home", "Home", ""], ["library", "Library", ""], ["game", "Game page", "The page of one game, its tabs and achievements"],
+        ["store", "Store, Friends and Downloads", ""], ["media", "Media", ""], ["search", "Search", ""],
+        ["settings", "Settings", "This page changes while you slide"], ["menu", "Side menu", ""], ["toasts", "Notifications", ""]
+    ]
+    function scaleRow(label, desc, get, set, reset) {
+        return { type: "slider", label: label, desc: desc,
+                 value: function () { return get() - 0.5 }, text: function () { return Math.round(get() * 100) + "%" },
+                 next: function () { set(Math.min(1.5, get() + 0.05)) }, prev: function () { set(Math.max(0.5, get() - 0.05)) },
+                 set: function (p) { set(0.5 + Math.round(p * 20) / 20) }, reset: reset }
+    }
+    function countRow(label, desc, name) {
+        return { type: "slider", label: label, desc: desc,
+                 value: function () { return th ? (th[name] - 3) / 5 : 0 }, text: function () { return th ? String(th[name]) : "" },
+                 next: function () { if (th) th[name] = Math.min(8, th[name] + 1) }, prev: function () { if (th) th[name] = Math.max(3, th[name] - 1) },
+                 set: function (p) { if (th) th[name] = 3 + Math.round(p * 5) }, reset: function () { if (th) th[name] = 3 } }
+    }
+
     function buildRows() {
         var r = []
+        r.push({ type: "section", label: "System" })
         r.push({ type: "choice", label: "Language",
                  value: function () { return Internal.settings.locales.currentName },
                  next: function () { generalPage.cycleLocale(1) }, prev: function () { generalPage.cycleLocale(-1) } })
@@ -70,10 +90,37 @@ DeckSettingsPage {
                      value: function () { return generalPage.hideDelays[generalPage.hideDelayIndex()].label },
                      next: function () { generalPage.cycleHideDelay(1) }, prev: function () { generalPage.cycleHideDelay(-1) } })
 
+        // DECKOS 0.2.4: nothing but Home leaves DeckOS (Android's own lock-task / full-screen modes)
+        r.push({ type: "toggle", label: "Immersive mode",
+                 desc: "No recent apps, notification shade or pop-ups while you're in DeckOS. The Home button takes you out",
+                 value: function () { return typeof deckos !== "undefined" && !!deckos && deckos.ingame.immersive },
+                 toggle: function () { deckos.ingame.immersive = !deckos.ingame.immersive } })
+
+        r.push({ type: "section", label: "Size" })
+        r.push(scaleRow("Whole interface", "Everything together. Press A on any slider for its standard size",
+                        function () { return th ? th.uiScale : 1 }, function (s) { if (th) th.setUiScale(s) }, function () { if (th) th.setUiScale(1) }))
+        for (var i = 0; i < areas.length; i++)
+            r.push((function (a) {
+                return scaleRow(a[1], a[2], function () { return th ? (th.areaScales, th.areaScale(a[0])) : 1 },
+                                function (s) { if (th) th.setAreaScale(a[0], s) }, function () { if (th) th.setAreaScale(a[0], 0) })
+            })(areas[i]))
+        r.push(countRow("Library: games per row", "Fewer makes the covers bigger", "libraryRows"))
+        r.push(countRow("Search: games per row", "", "searchRows"))
+        r.push({ type: "slider", label: "Home: size of the games", desc: "",
+                 value: function () { return th ? (th.gameListSize - 1) / 4 : 0 }, text: function () { return th ? th.gameListSize + " / 5" : "" },
+                 next: function () { if (th) th.gameListSize = Math.min(5, th.gameListSize + 1) },
+                 prev: function () { if (th) th.gameListSize = Math.max(1, th.gameListSize - 1) },
+                 set: function (p) { if (th) th.gameListSize = 1 + Math.round(p * 4) }, reset: function () { if (th) th.gameListSize = 2 } })
+
+        r.push({ type: "section", label: "Smoothness" })
+        r.push({ type: "toggle", label: "Frosted glass bars", desc: "Blurs what is behind the button hints and the side menu. Off is smoother",
+                 value: function () { return th ? th.glassBars : false },
+                 toggle: function () { if (th) th.glassBars = !th.glassBars } })
+
         // DECKOS: the game page's trailer (the game's video behind its logo)
         r.push({ type: "section", label: "Game page" })
         r.push({ type: "choice", label: "Trailers",
-                 desc: "The game's video fades in behind its logo after a few seconds",
+                 desc: "The game's own video, or Steam's trailer when it has one, fades in behind its logo",
                  value: function () { return th ? generalPage.trailerModes[th.trailerMode] : "Muted" },
                  next: function () { if (th) th.trailerMode = (th.trailerMode + 1) % 3 },
                  prev: function () { if (th) th.trailerMode = (th.trailerMode + 2) % 3 } })

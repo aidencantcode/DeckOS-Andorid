@@ -1806,6 +1806,7 @@ Item {
                 MouseArea { 
                     anchors.fill: parent; 
                     onClicked: if (!root.closeMenuVisible) {
+                        if (theme) theme.openPage(15) // DECKOS: the account page
                         root.goToZone(0)
                         topButtonsRow.currentIndex = 3
                         sNav.stop();
@@ -1828,7 +1829,8 @@ sNav.stop();
 }
             Keys.onPressed: 
                       if (event.key === Qt.Key_Return || api.keys.isAccept(event)){
-                     if (root.focusZone === 0 && topButtonsRow.currentIndex === 0) {
+                     if (root.focusZone === 0 && topButtonsRow.currentIndex === 3) theme.openPage(15) // DECKOS: the account page
+                    else if (root.focusZone === 0 && topButtonsRow.currentIndex === 0) {
                 theme.openPage(9) // Открываем Library
                 }
                 }
@@ -1856,7 +1858,7 @@ sNav.stop();
             anchors.fill: parent
             source: bottomAreaSource
             radius: 150
-            visible: !theme.highContrastBottomBar
+            visible: theme.glassBars && !theme.highContrastBottomBar
             samples: 64
             transparentBorder: false
         }
@@ -1864,7 +1866,7 @@ sNav.stop();
         Rectangle {
             anchors.fill: parent
             color: "black"
-            opacity: theme.highContrastBottomBar ? 1.0 : (leftBar.isOpen || root.closeMenuVisible ? 0.9 : 0.6)
+            opacity: theme.highContrastBottomBar ? 1.0 : (leftBar.isOpen || root.closeMenuVisible ? 0.9 : (theme.glassBars ? 0.6 : 0.86))
             Behavior on opacity { NumberAnimation { duration: 150 } }
         }
 
@@ -1964,6 +1966,8 @@ sNav.stop();
         FastBlur {
             anchors.fill: parent
             source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
             radius: 50
             transparentBorder: false
         }
@@ -1992,26 +1996,20 @@ sNav.stop();
 
         Rectangle {
             id: menuPanel
-            width: parent.width * 0.25
+            width: parent.width * 0.25 * (root.theme ? root.theme.menuScale : 1)
             height: parent.height
             color: "#181B20"
             anchors.left: parent.left
             z: 1000
             x: leftBar.isOpen ? width * 0.2 : 0
 
-            ProfileBadge { // DECKOS: user picture + name (Settings > Profile)
-                theme: root.theme
-                anchors.left: parent.left; anchors.leftMargin: 40
-                anchors.right: parent.right; anchors.rightMargin: 20
-                y: parent.height * 0.105; height: parent.height * 0.075
-            }
             Column {
                 id: buttonColumn
                 anchors {
                     left: parent.left
                     top: parent.top
                     leftMargin: 0
-                    topMargin: parent.height * 0.2 /* DECKOS: was 0.11, room for the profile */
+                    topMargin: parent.height * 0.11
                 }
                 spacing: 0
             }
@@ -2057,7 +2055,7 @@ sNav.stop();
                 property string title: ""
                 property int buttonIndex: 0
                 width: menuPanel.width
-                height: Math.min(106, menuPanel.height * 0.085) /* DECKOS: was 106 */
+                height: Math.min(106, menuPanel.height * 0.085) * (root.theme ? Math.min(1, root.theme.menuScale * 1.05) : 1) /* DECKOS: was 106 */
 
                 property bool isFocused: leftBar.isOpen && leftBar.currentIndex === buttonIndex // DECKOS: the selected button, not Qt focus (which can drift)
                 property color bgColor: "transparent"
@@ -2170,6 +2168,8 @@ sNav.stop();
             FastBlur {
                 anchors.fill: parent
                 source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
                 radius: 50
                 transparentBorder: false
             }
@@ -2296,16 +2296,16 @@ sNav.stop();
         id: enterAnim
         ScriptAction { script: { animatedContent.opacity = 0; animatedContent.scale = 0.95 } }
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 1;   duration: 225; easing.type: Easing.OutQuad }
-            NumberAnimation { target: animatedContent; property: "scale";   to: 1.0; duration: 225; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 1;   duration: 150; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "scale";   to: 1.0; duration: 150; easing.type: Easing.OutQuad }
         }
     }
 
     SequentialAnimation {
         id: exitAnim
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 0;    duration: 225; easing.type: Easing.InQuad }
-            NumberAnimation { target: animatedContent; property: "scale";   to: 0.95; duration: 225; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 0;    duration: 90; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "scale";   to: 0.95; duration: 90; easing.type: Easing.InQuad }
         }
         ScriptAction { script: theme.finalizeNavigation(nextPageIndex) }
     }

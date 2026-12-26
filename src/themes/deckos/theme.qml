@@ -44,7 +44,34 @@ FocusScope {
     // aspect ratio (Odin 3 1920x1080 -> 1920x1080, Retroid Pocket Classic 1240x1080 -> 1240x1080).
     // The Accessibility "Interface scale" slider (0..1, 0.5 = default) was saved but never applied;
     // it now changes the canvas height: 0 -> UI x0.8, 0.5 -> x1.0, 1 -> x1.2.
-    readonly property real uiScale: 0.8 + 0.4 * Math.max(0, Math.min(1, interfaceScale))
+    // DECKOS 0.2.4: 50 % to 150 % (Settings › General › Size), and each area has a scale of its own on top
+    readonly property real uiScale: Math.max(0.5, Math.min(1.5, 0.8 + 0.4 * interfaceScale))
+    function setUiScale(s) { interfaceScale = (Math.round(Math.max(0.5, Math.min(1.5, s)) * 100) / 100 - 0.8) / 0.4 }
+
+    readonly property var areaDefaults: ({ home: 1, library: 1, game: 0.85, store: 1, media: 1, search: 1, settings: 1, menu: 0.8, toasts: 1 })
+    property var areaScales: api.memory.has("areaScales") ? api.memory.get("areaScales") : ({})
+    onAreaScalesChanged: api.memory.set("areaScales", areaScales)
+    function areaScale(area) {
+        var s = Number(areaScales[area])
+        return s >= 0.5 && s <= 1.5 ? s : (areaDefaults[area] || 1)
+    }
+    function setAreaScale(area, s) {
+        var all = {}
+        for (var k in areaScales) all[k] = areaScales[k]
+        if (s > 0) all[area] = Math.round(Math.max(0.5, Math.min(1.5, s)) * 100) / 100
+        else delete all[area] // back to the default
+        areaScales = all
+    }
+    function areaOf(pageIndex) {
+        return ({ 0: "home", 1: "library", 2: "store", 3: "store", 4: "media", 5: "store", 6: "settings", 8: "game", 9: "search",
+                  12: "game", 14: "game", 15: "settings" })[pageIndex] || ""
+    }
+    readonly property real menuScale: (areaScales, areaScale("menu")) // the side menu, relative to its page
+
+    // DECKOS: frosted glass behind the button hints and the side menu. Off: the page is drawn once a frame
+    // instead of twice plus a blur, which is most of what made navigation heavy on the handhelds.
+    property bool glassBars: api.memory.has("glassBars") ? api.memory.get("glassBars") : false
+    onGlassBarsChanged: api.memory.set("glassBars", glassBars)
     readonly property real canvasHeight: Math.round(1080 / uiScale)
 
     // DECKOS: the BigScreenFE parts (ra/) size things with Pegasus's vpx(), designed for a 720 px tall
@@ -135,6 +162,8 @@ property bool highContrastBottomBar: api.memory.has("highContrastBottomBar") ? a
 
 
     property int libraryRows: api.memory.has("libraryRows") ? api.memory.get("libraryRows") : 3
+    property bool doNotDisturb: api.memory.has("doNotDisturb") ? api.memory.get("doNotDisturb") : false
+    onDoNotDisturbChanged: api.memory.set("doNotDisturb", doNotDisturb)
     property int homeRows: api.memory.has("homeRows") ? api.memory.get("homeRows") : 3
     property int searchRows: api.memory.has("searchRows") ? api.memory.get("searchRows") : 3
 
@@ -261,6 +290,7 @@ function getPageSource(index) {
         case 12: return "screens/webscreen/steamgriddb.qml"
         case 13: return "screens/webscreen/signup.qml"
         case 14: return "screens/gamedata.qml"
+        case 15: return "screens/account.qml" // DECKOS: the picture at the top right
         default: return "screens/home.qml"
     }
 }
@@ -328,6 +358,12 @@ function importKeysIfChanged() {
 Component.onCompleted: {
     updateProfileData();
     pageLoader.show(-1, currentPage) // DECKOS: first page (the page host has no source binding)
+    // DECKOS: Settings › Storage deleted a game, which reloaded the library and this theme: back there
+    var back = api.memory.get("returnToSettings")
+    if (back && back.page) {
+        api.memory.unset("returnToSettings")
+        if (Date.now() - back.at < 60000) Qt.callLater(openSettingsPage, back.page)
+    }
     Qt.callLater(importKeysIfChanged) // DECKOS: keys.txt
     prebuildTimer.start()
     if (typeof deckos !== "undefined" && deckos && deckos.testOpenGame === "@reload") // PC test hook, below
@@ -339,6 +375,7 @@ Component.onCompleted: {
 // DECKOS_OPEN_GAME=<title>[|achievements|goldberg] opens that game's page (or Properties › GoldBerg) once
 // the library is there
 property string pendingGameTab: ""
+property string pendingPort: "" // DECKOS: a Recomps entry the Store opens at once (from a game's Community tab)
 Timer {
     id: testOpenTimer
     interval: 2500
@@ -350,6 +387,8 @@ Timer {
             for (var r = 0; r < 8; r++) deckos.refreshLibrary()
             return
         }
+        if (parts[0].indexOf("@page=") === 0) { root.openPage(Number(parts[0].substring(6))); return } // any page by its number
+        if (parts[0].indexOf("@settings=") === 0) { root.openSettingsPage(parts[0].substring(10)); return }
         for (var i = 0; i < api.allGames.count; i++) {
             var g = api.allGames.get(i)
             if (g && g.title === parts[0]) {
@@ -510,6 +549,24 @@ FocusScope {
     property var cached: ({}) // page index -> Item
     property var components: ({})
     property var pending: ({}) // page index -> incubator still building it ahead
+    // DECKOS: every page lives on a canvas of its own size (areaScales): the smaller the scale, the more
+    // of the page fits. One frame per page, made once.
+    property var frames: ({})
+    Component {
+        id: frameComponent
+        Item {
+            property string area: ""
+            readonly property real factor: area === "" ? 1 : (root.areaScales, root.areaScale(area))
+            width: pageLoader.width / factor
+            height: pageLoader.height / factor
+            scale: factor
+            transformOrigin: Item.TopLeft
+        }
+    }
+    function frameFor(index) {
+        if (!frames[index]) frames[index] = frameComponent.createObject(pageLoader, { area: root.areaOf(index) })
+        return frames[index]
+    }
     property int generation: 0 // dropCache() makes pages still being built ahead stale
 
     function prebuild(index) {
@@ -518,7 +575,7 @@ FocusScope {
         if (c.status !== Component.Ready) return
         var started = Date.now()
         var gen = generation
-        var inc = c.incubateObject(pageLoader, { theme: root, visible: false, enabled: false }, Qt.Asynchronous)
+        var inc = c.incubateObject(frameFor(index), { theme: root, visible: false, enabled: false }, Qt.Asynchronous)
         if (!inc) return
         var done = function () {
             if (pending[index] === inc) delete pending[index]
@@ -605,7 +662,7 @@ FocusScope {
         }
         var initial = props || {}
         initial.theme = root // at creation, so the page's bindings never see it undefined
-        item = c.createObject(pageLoader, initial)
+        item = c.createObject(frameFor(index), initial)
         if (!item) return
         if (keepable.indexOf(index) !== -1)
             cached[index] = item
@@ -716,11 +773,14 @@ function getAssetSource(assetType, game) {
     sAccept.play();
     // DECKOS: remember where the game page was opened from - not its own sub-pages (launch screen,
     // artwork picker, RA sign-in, Properties), or B on the game page would go back into them
-    if ([10, 12, 13, 14].indexOf(currentPage) === -1) {
+    if ([10, 12, 13, 14, 15].indexOf(currentPage) === -1) {
         api.memory.previousPage = currentPage;
     }
 }else if (index === 14 && [10, 12, 13, 14].indexOf(currentPage) === -1) {
         propertiesReturnPage = currentPage; // DECKOS: B in Properties goes back there
+    }else if (index === 15) {
+        accountReturnPage = typeof currentPage === "number" && [10, 12, 13, 15].indexOf(currentPage) === -1 ? currentPage : 0
+        sAccept.play()
     }else if (index === 12) {
         // DECKOS: B in Change artwork goes back where it was opened from (the game page, Properties, Home,
         // Library, Search). It read a value pages left as null after one use: B led nowhere.
@@ -779,6 +839,7 @@ function isInside(item, ancestor) {
 }
 
 property int propertiesReturnPage: 8 // DECKOS: the page Properties (14) was opened from: Home, Library, Search, the game page
+property int accountReturnPage: 0 // DECKOS: ...the account page (15)
 property int artworkReturnPage: 8 // DECKOS: ...and Change artwork (12)
 property int pendingPage: -1          // the page openPage is changing to
 property double transitionStarted: 0
@@ -1099,6 +1160,7 @@ FocusScope {
 // DECKOS: Steam-style notifications, top-left over every page (SteamToasts.qml). theme.notify({ id, title,
 // text, icon, progress, timeout }); the same id updates its card. Scraping and ROM scans report here.
 function notify(n) {
+    if (doNotDisturb) return "" // DECKOS: the account page's switch
     return toasts.notify(n)
 }
 
@@ -1114,6 +1176,7 @@ SoundEffect { id: sAchievement; source: "./assets/audio/achievement.wav"; volume
 Connections {
     target: (typeof deckos !== "undefined" && deckos) ? deckos.goldberg : null
     function onUnlocked(info) {
+        if (root.doNotDisturb) return
         toasts.notify({ title: "Achievement unlocked", text: info.title + (info.game ? "  ·  " + info.game : ""),
                         icon: "*", image: info.icon || "", timeout: 6000 })
         try { sAchievement.stop(); sAchievement.play() } catch (e) {}

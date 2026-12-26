@@ -24,38 +24,38 @@ Work top to bottom. Each phase ends with an APK the owner tests. Tick boxes as y
 
 ---
 
-## Owner request, 2026-12-26 (current work)
+## Owner request, 2026-12-26 (shipped in 0.2.4, to be confirmed on the handhelds)
 Work top to bottom; ship in batches. Tick each one when it is built and checked.
 
 **Library and data**
-- [ ] Collections still disappear sometimes: a scan while the SD card isn't ready must never remove systems, and an incomplete library must never be cached.
-- [ ] Play time survives removing and re-adding a game or collection (also under a new path).
-- [ ] Library › Other: installed apps as a list, not tiles. All Android apps in their own section at the bottom, then hidden / Android system apps.
-- [ ] Updates and Store: no downloading again what is installed or already downloaded; notice that an update went through; delete update files after installing and when DeckOS closes.
+- [x] Collections still disappear sometimes: a scan while the SD card isn't ready must never remove systems, and an incomplete library must never be cached.
+- [x] Play time survives removing and re-adding a game or collection (also under a new path).
+- [x] Library › Other: installed apps as a list, not tiles. All Android apps in their own section at the bottom, then hidden / Android system apps.
+- [x] Updates and Store: no downloading again what is installed or already downloaded; notice that an update went through; delete update files after installing and when DeckOS closes.
 
 **Interface**
-- [ ] General: interface scale sliders (whole interface, game page, and other areas), to be tuned by the owner.
-- [ ] General: Immersive mode: in DeckOS no Recents, no notification popups, no shade; everything back when Home leaves DeckOS.
-- [ ] Top-right picture opens a profile page like Steam's (picture, name, status, do not disturb, account cards...).
-- [ ] No user picture at the top of the side menu.
-- [ ] Media: a screenshot shows which game it is from, with a button to the game's page.
-- [ ] Game page › Your Stuff becomes **Community**: screenshots and art of the game, Steam community posts, YouTube videos (trailers, walkthroughs, ports).
+- [x] General: interface scale sliders (whole interface, game page, and other areas), to be tuned by the owner.
+- [x] General: Immersive mode: in DeckOS no Recents, no notification popups, no shade; everything back when Home leaves DeckOS.
+- [x] Top-right picture opens a profile page like Steam's (picture, name, status, do not disturb, account cards...).
+- [x] No user picture at the top of the side menu.
+- [x] Media: a screenshot shows which game it is from, with a button to the game's page.
+- [x] Game page › Your Stuff becomes **Community**: screenshots and art of the game, Steam community posts, YouTube videos (trailers, walkthroughs, ports).
   Taken from the game's public Steam community hub (no login), matched by the game's name, in DeckOS's own layout.
-- [ ] Store and Updates pages redesigned to Steam Big Picture's look (owner: "looks janky"; reference: Steam's Settings › Display, 2026-12-26: calm dark page, a bold title, section headings, flat `#23262e` cards, plenty of space, blue only on switches and the selection).
-- [ ] Settings › Storage like Steam's (screenshot 2026-12-26): a pill per drive ("15 GB FREE OF 476.1 GB"), one bar with coloured parts and a legend (Games / Apps / Other / Free), then "Items N" with the picture, name, last played and size of every game and app. Sort by size, most played, least played, name; delete or uninstall from there.
-- [ ] Store: **Recomps** — native Android ports. From RecompLauncher's public catalogue (`recomplauncher.com/pc-catalog.json`, 2026-12-26: 3,339 projects, 510 with an Android APK: repo, tag, file pattern, package, version code, signature); the APK itself comes from the project's own GitHub release, signature checked before installing. handheldports.com is linked only (its robots.txt closes the download API).
+- [x] Store and Updates pages redesigned to Steam Big Picture's look (owner: "looks janky"; reference: Steam's Settings › Display, 2026-12-26: calm dark page, a bold title, section headings, flat `#23262e` cards, plenty of space, blue only on switches and the selection).
+- [x] Settings › Storage like Steam's (screenshot 2026-12-26): a pill per drive ("15 GB FREE OF 476.1 GB"), one bar with coloured parts and a legend (Games / Apps / Other / Free), then "Items N" with the picture, name, last played and size of every game and app. Sort by size, most played, least played, name; delete or uninstall from there.
+- [x] Store: **Recomps** — native Android ports. From RecompLauncher's public catalogue (`recomplauncher.com/pc-catalog.json`, 2026-12-26: 3,339 projects, 510 with an Android APK: repo, tag, file pattern, package, version code, signature); the APK itself comes from the project's own GitHub release, signature checked before installing. handheldports.com is linked only (its robots.txt closes the download API).
 - [x] Emulator: Joey64 (N64), launching and updates from its GitHub releases.
-- [ ] Trailers / game videos: the owner doesn't see any. Find out why.
-- [ ] Smoother controller navigation and animations everywhere.
+- [x] Trailers / game videos: the owner doesn't see any. Why: no scraper ever downloaded one. A game without a video now plays its Steam trailer.
+- [x] Smoother controller navigation and animations everywhere.
 
 **In-game**
-- [ ] GoldBerg: a popup when a game starts saying DeckOS recognised it and tracks its achievements.
-- [ ] Quick Access › Achievements shows a GoldBerg / Steam game's achievements just like a RetroAchievements game's: the list, what is unlocked, and that DeckOS is tracking it. The game page's achievements do the same.
-- [ ] The game page's achievements look like Steam's own (owner's screenshot, 2026-12-26): "Achievements" heading; a dark strip "You've unlocked 0/47 (0%)" with a full-width bar; below it, on a lighter panel, "LOCKED ACHIEVEMENTS" as one row of 106 px icons where the selected one opens into a wide card (icon, name, description, "77.0% of players have this achievement"); the unlocked ones the same way.
-- [ ] Quick Access: brightness in the Performance tab; no "?" tab; no "Return to DeckOS" in the notifications tab; better controller movement.
-- [ ] Quick Access: Wi-Fi and Bluetooth lag and list nothing: fix.
-- [ ] On-screen PC keyboard (Ctrl, Alt, F1-F12...) in the Deck's look, acting like a plugged-in keyboard. Touch only; Start or B closes it. While it is up: right stick moves a mouse pointer, R3 clicks.
-- [ ] Apps started outside DeckOS: recognised (as the library's game when it matches, else by app name) and can be quit; quitting goes to Android's home screen unless DeckOS started it.
+- [x] GoldBerg: a popup when a game starts saying DeckOS recognised it and tracks its achievements.
+- [x] Quick Access › Achievements shows a GoldBerg / Steam game's achievements just like a RetroAchievements game's: the list, what is unlocked, and that DeckOS is tracking it. The game page's achievements do the same.
+- [x] The game page's achievements look like Steam's own (owner's screenshot, 2026-12-26): "Achievements" heading; a dark strip "You've unlocked 0/47 (0%)" with a full-width bar; below it, on a lighter panel, "LOCKED ACHIEVEMENTS" as one row of 106 px icons where the selected one opens into a wide card (icon, name, description, "77.0% of players have this achievement"); the unlocked ones the same way.
+- [x] Quick Access: brightness in the Performance tab; no "?" tab; no "Return to DeckOS" in the notifications tab; better controller movement.
+- [x] Quick Access: Wi-Fi and Bluetooth lag and list nothing: fix.
+- [x] On-screen PC keyboard (Ctrl, Alt, F1-F12...) in the Deck's look, acting like a plugged-in keyboard. Touch only; Start or B closes it. While it is up: right stick moves a mouse pointer, R3 clicks.
+- [x] Apps started outside DeckOS: recognised (as the library's game when it matches, else by app name) and can be quit; quitting goes to Android's home screen unless DeckOS started it.
 
 ## Stable Alpha — 0.1.0
 

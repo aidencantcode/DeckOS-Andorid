@@ -131,6 +131,7 @@
         <file>deckos/assets/theme-icons/charging.png</file>
         <file>deckos/assets/theme-icons/chargingB.png</file>
         <file>deckos/assets/menu-icons/info.svg</file>
+        <file>deckos/assets/menu-icons/drive.svg</file>
         <file>deckos/assets/menu-icons/systems.svg</file>
         <file>deckos/assets/menu-icons/shield.svg</file>
         <file>deckos/assets/menu-icons/trophy.svg</file>
@@ -141,14 +142,17 @@
         <file>deckos/javascript/shelves.js</file>
         <file>deckos/javascript/steamApi.js</file>
         <file>deckos/ra/RAGameInfoSection.qml</file>
+        <file>deckos/ra/SteamAchievements.qml</file>
         <file>deckos/ra/assets/icons/NO_RA.svg</file>
         <file>deckos/ra/assets/icons/RA.svg</file>
         <file>deckos/ra/assets/icons/delete.svg</file>
         <file>deckos/ra/assets/icons/hide.svg</file>
         <file>deckos/ra/assets/icons/retroachievements.svg</file>
         <file>deckos/ra/qmldir</file>
-        <file>deckos/screens/ProfileBadge.qml</file>
+        <file>deckos/screens/account.qml</file>
         <file>deckos/screens/GameActivity.qml</file>
+        <file>deckos/screens/CommunityTab.qml</file>
+        <file>deckos/screens/CommunityViewer.qml</file>
         <file>deckos/screens/downloads.qml</file>
         <file>deckos/screens/exit.qml</file>
         <file>deckos/screens/friends.qml</file>
@@ -164,8 +168,11 @@
         <file>deckos/screens/library.qml</file>
         <file>deckos/screens/media.qml</file>
         <file>deckos/screens/newspage.qml</file>
+        <file>deckos/screens/OtherApps.qml</file>
         <file>deckos/screens/nothing.qml</file>
         <file>deckos/screens/pages/StoreContent.qml</file>
+        <file>deckos/screens/pages/RecompsView.qml</file>
+        <file>deckos/screens/pages/RecompPage.qml</file>
         <file>deckos/screens/pages/DownloadsContent.qml</file>
         <file>deckos/screens/pages/FriendsContent.qml</file>
         <file>deckos/screens/search.qml</file>
@@ -201,6 +208,10 @@
         <file>deckos/screens/settings/scraping.qml</file>
         <file>deckos/screens/settings/profile.qml</file>
         <file>deckos/screens/settings/sound.qml</file>
+        <file>deckos/screens/settings/storage.qml</file>
+        <file>deckos/screens/settings/parts/ChoiceMenu.qml</file>
+        <file>deckos/screens/settings/parts/HintBar.qml</file>
+        <file>deckos/screens/settings/parts/TopStrip.qml</file>
         <file>deckos/screens/settings/system.qml</file>
         <file>deckos/screens/store.qml</file>
         <file>deckos/screens/webscreen/profile.qml</file>

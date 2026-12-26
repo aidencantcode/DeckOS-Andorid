@@ -91,6 +91,8 @@ FocusScope {
     FastBlur {
         anchors.fill: parent
         source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
         radius: 64
     }
 

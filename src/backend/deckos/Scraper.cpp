@@ -281,6 +281,7 @@ void Scraper::loadSettings()
     const QJsonObject obj = QJsonDocument::fromJson(file.readAll()).object();
     m_sgdb_key = obj.value(QStringLiteral("steamgriddb_key")).toString();
     m_tgdb_key = obj.value(QStringLiteral("thegamesdb_key")).toString();
+    m_youtube_key = obj.value(QStringLiteral("youtube_key")).toString();
     m_auto = obj.value(QStringLiteral("auto_scrape")).toBool(false);
     m_descriptions = obj.value(QStringLiteral("descriptions")).toBool(true);
     m_libretro = obj.value(QStringLiteral("libretro")).toBool(true);
@@ -297,6 +298,7 @@ void Scraper::saveSettings() const
     const QJsonObject obj {
         { QStringLiteral("steamgriddb_key"), m_sgdb_key },
         { QStringLiteral("thegamesdb_key"), m_tgdb_key },
+        { QStringLiteral("youtube_key"), m_youtube_key },
         { QStringLiteral("auto_scrape"), m_auto },
         { QStringLiteral("descriptions"), m_descriptions },
         { QStringLiteral("libretro"), m_libretro },
@@ -318,6 +320,14 @@ void Scraper::setTheGamesDbKey(const QString& key)
     if (m_tgdb_key == key.trimmed()) return;
     m_tgdb_key = key.trimmed();
     m_tgdb_allowance = -1;
+    saveSettings();
+    emit settingsChanged();
+}
+
+void Scraper::setYoutubeKey(const QString& key)
+{
+    if (m_youtube_key == key.trimmed()) return;
+    m_youtube_key = key.trimmed();
     saveSettings();
     emit settingsChanged();
 }
@@ -391,6 +401,7 @@ QVariantMap Scraper::importKeys()
 
         if (name == QLatin1String("STEAMGRIDDB_API_KEY")) { setSteamGridDbKey(value); found++; }
         else if (name == QLatin1String("THEGAMESDB_API_KEY")) { setTheGamesDbKey(value); found++; }
+        else if (name == QLatin1String("YOUTUBE_API_KEY")) { setYoutubeKey(value); found++; }
         else if (name == QLatin1String("RA_USERNAME")) { out.insert(QStringLiteral("raUser"), value); found++; }
         else if (name == QLatin1String("RA_WEB_API_KEY")) { out.insert(QStringLiteral("raKey"), value); found++; }
     }

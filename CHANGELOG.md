@@ -16,6 +16,21 @@ One entry per build the owner tests. Newest first.
   - The controller moves faster through the tabs, and each tab remembers where you were.
 - **PC keyboard over games** (root or the AYN / Retroid service): Ctrl, Alt, Win, F1-F12, arrows. Type by touch; the right stick moves a mouse pointer, R3 clicks, B or Start closes it.
 - **Joey64 (N64)** is supported: launching, and installing and updating it from its GitHub releases.
+- **Game page:**
+  - "Your Stuff" is now **Community**: screenshots, videos, guides and art from the game's public Steam community, official trailers and news, native ports, and links to YouTube. Matched by the game's name, so ROMs of games that are also on Steam get it too. With an optional YouTube key (Settings › Scraping) the videos show inside the tab.
+  - Achievements look like Steam's own page, for RetroAchievements and GoldBerg games. The old list is one press away on the same page.
+  - Trailers: scraping never downloaded any, so there was nothing to play. A game without a video of its own now plays its trailer from Steam.
+- **Sizes:** sliders in Settings › General for the whole interface and for single areas. The game page starts smaller.
+- **Immersive mode** (Settings › General; root or the AYN / Retroid service): inside DeckOS there is no Recents, no notification popup and no shade. Home leaves DeckOS and gives everything back.
+- **Store and Updates redesigned:**
+  - Store tabs: Emulators, **Recomps** (native Android ports from RecompLauncher's list), Installed, Updates.
+  - An app you already updated is recognised and isn't offered or downloaded again. Installers are deleted once installed, and when DeckOS closes.
+  - A download is only installed when its signature matches the app you have (or the one the list names).
+- **Settings › Storage:** what takes space on each drive, sorted by size, most played, least played or name; delete games and uninstall apps from there.
+- **Library › Other** is a list of all installed apps: yours first, then Android's own, then the hidden system ones. X has uninstall and Android's app page.
+- **Account page** behind the picture at the top right; the picture in the side menu is gone.
+- **Media:** a full-screen screenshot shows its game; A goes to the game page, left / right browse.
+- **Smoother controller navigation:** holding a direction repeats evenly, speeds up a little, and stops when you let go. Blurred bars are off by default (Settings › General).
 
 ## 0.2.3 — 2026-12-22
 **A boot animation you can skip, a controller shortcut that keeps working, and underclocking taken out.**

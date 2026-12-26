@@ -13,6 +13,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -23,10 +24,14 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.FileProvider;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.pegasus_frontend.android.R;
 
 import java.io.File;
+import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.Map;
 
 
 public final class Packages {
@@ -57,6 +62,164 @@ public final class Packages {
             Log.w(TAG, "info " + pkg + ": " + e);
         }
         return o.toString();
+    }
+
+    /// { package: { version, code, updated, installer } } for those of the comma-separated list that are installed
+    public static String infos(Context ctx, String packages) {
+        JSONObject all = new JSONObject();
+        if (ctx == null || packages == null) return all.toString();
+        Map<String, PackageInfo> found = new HashMap<>();
+        try { // one question instead of hundreds
+            for (PackageInfo pi : ctx.getPackageManager().getInstalledPackages(0)) found.put(pi.packageName, pi);
+        }
+        catch (Exception e) {
+            Log.w(TAG, "installed packages: " + e);
+        }
+        for (String pkg : packages.split(",")) {
+            PackageInfo pi = found.get(pkg);
+            if (pi == null || all.has(pkg)) continue;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("version", pi.versionName == null ? "" : pi.versionName);
+                o.put("code", codeOf(pi));
+                o.put("updated", pi.lastUpdateTime);
+                o.put("installer", installerOf(ctx, pkg));
+                all.put(pkg, o);
+            }
+            catch (Exception ignored) {}
+        }
+        return all.toString();
+    }
+
+    private static long codeOf(PackageInfo pi) { return Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode; }
+
+    /// the signing certificate's SHA-256 ("" when it can't be read)
+    @SuppressWarnings("deprecation")
+    private static String signerOf(PackageInfo pi) {
+        try {
+            android.content.pm.Signature[] s = null;
+            if (Build.VERSION.SDK_INT >= 28 && pi.signingInfo != null)
+                s = pi.signingInfo.hasMultipleSigners() ? pi.signingInfo.getApkContentsSigners() : pi.signingInfo.getSigningCertificateHistory();
+            if ((s == null || s.length == 0) && pi.signatures != null) s = pi.signatures;
+            if (s == null || s.length == 0) return "";
+            // the newest certificate of a rotated key is the last one
+            byte[] sum = MessageDigest.getInstance("SHA-256").digest(s[s.length - 1].toByteArray());
+            StringBuilder hex = new StringBuilder();
+            for (byte b : sum) hex.append(String.format("%02x", b));
+            return hex.toString();
+        }
+        catch (Exception e) {
+            return "";
+        }
+    }
+
+    /// a downloaded APK: { package, version, code, sig, otherSigner (an installed one has another signature) };
+    /// {} when Android can't read it
+    @SuppressWarnings("deprecation")
+    public static String apkInfo(Context ctx, String path) {
+        JSONObject o = new JSONObject();
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            int what = PackageManager.GET_SIGNATURES | (Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : 0);
+            PackageInfo pi = pm.getPackageArchiveInfo(path, what);
+            if (pi == null) pi = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES);
+            if (pi == null) return o.toString();
+            String sig = signerOf(pi);
+            o.put("package", pi.packageName);
+            o.put("version", pi.versionName == null ? "" : pi.versionName);
+            o.put("code", codeOf(pi));
+            o.put("sig", sig);
+            boolean other = false;
+            try {
+                String there = signerOf(pm.getPackageInfo(pi.packageName, what));
+                other = !sig.isEmpty() && !there.isEmpty() && !sig.equals(there);
+            }
+            catch (PackageManager.NameNotFoundException ignored) {}
+            o.put("otherSigner", other);
+        }
+        catch (Exception e) {
+            Log.w(TAG, "apk " + path + ": " + e);
+        }
+        return o.toString();
+    }
+
+    /// { exact, apps: [{ package, title, system, launchable, size, lastPlayed, playSeconds }] }. exact: the
+    /// sizes hold the apps' data too (needs "Usage access"); else only their APKs
+    public static String apps(Context ctx) {
+        JSONObject out = new JSONObject();
+        JSONArray list = new JSONArray();
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            boolean exact = Build.VERSION.SDK_INT >= 26 && com.deckos.ingame.Session.usageAccessAllowed();
+            Map<String, android.app.usage.UsageStats> used = new HashMap<>();
+            if (exact) {
+                android.app.usage.UsageStatsManager um = (android.app.usage.UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
+                long now = System.currentTimeMillis();
+                Map<String, android.app.usage.UsageStats> stats = um == null ? null : um.queryAndAggregateUsageStats(now - 365L * 24 * 3600 * 1000, now);
+                if (stats != null) used.putAll(stats);
+            }
+            for (ApplicationInfo a : pm.getInstalledApplications(0)) {
+                if (a.packageName.equals(ctx.getPackageName())) continue;
+                boolean system = (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                boolean launchable = pm.getLaunchIntentForPackage(a.packageName) != null;
+                JSONObject o = new JSONObject();
+                o.put("package", a.packageName);
+                o.put("title", String.valueOf(pm.getApplicationLabel(a)));
+                o.put("system", system);
+                o.put("launchable", launchable);
+                o.put("size", system ? 0 : sizeOf(ctx, a, exact));
+                android.app.usage.UsageStats u = used.get(a.packageName);
+                o.put("lastPlayed", u == null || u.getLastTimeUsed() < 1000000000000L ? 0 : u.getLastTimeUsed());
+                o.put("playSeconds", u == null ? 0 : u.getTotalTimeInForeground() / 1000);
+                list.put(o);
+            }
+            out.put("exact", exact);
+        }
+        catch (Exception e) {
+            Log.w(TAG, "apps: " + e);
+        }
+        try { out.put("apps", list); } catch (Exception ignored) {}
+        return out.toString();
+    }
+
+    private static long sizeOf(Context ctx, ApplicationInfo a, boolean exact) {
+        if (exact && Build.VERSION.SDK_INT >= 26) {
+            try {
+                android.app.usage.StorageStatsManager sm = (android.app.usage.StorageStatsManager) ctx.getSystemService(Context.STORAGE_STATS_SERVICE);
+                android.app.usage.StorageStats s = sm.queryStatsForPackage(a.storageUuid, a.packageName, android.os.Process.myUserHandle());
+                return s.getAppBytes() + s.getDataBytes();
+            }
+            catch (Exception ignored) {}
+        }
+        long sum = new File(a.sourceDir == null ? "" : a.sourceDir).length();
+        if (a.splitSourceDirs != null)
+            for (String s : a.splitSourceDirs) sum += new File(s).length();
+        return sum;
+    }
+
+    /// opens an app
+    public static void start(Context ctx, String pkg) {
+        try {
+            Intent i = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) return;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        }
+        catch (Exception e) {
+            Log.w(TAG, "start " + pkg + ": " + e);
+        }
+    }
+
+    /// Android's own page of an app
+    public static void openInfo(Context ctx, String pkg) {
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        }
+        catch (Exception e) {
+            Log.w(TAG, "info page " + pkg + ": " + e);
+        }
     }
 
     /// the store that installed it ("com.android.vending" = Play Store), "" if sideloaded / unknown

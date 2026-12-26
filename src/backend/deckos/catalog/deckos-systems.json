@@ -102,7 +102,7 @@
       "id": "n64",
       "emulators": [
         { "id": "n64.com.joeysretro.joey64", "name": "Joey64", "package": "com.joeysretro.joey64", "achievements": true,
-          "extensions": ["z64", "n64", "v64", "ndd", "d64", "zip", "7z"], "note": "Made for handhelds, with per-game fixes",
+          "extensions": ["z64", "n64", "v64", "ndd", "zip", "7z"], "note": "Made for handhelds, with per-game fixes",
           "args": "-n com.joeysretro.joey64/.MainActivity -a android.intent.action.VIEW -d \"{file.uri}\" --grant-read-uri-permission" },
         { "id": "n64.turnip", "name": "Mupen64Plus AE Turnip", "package": "org.mupen64plusae.turnip.pwnedbygary", "recommended": true,
           "args": "-n org.mupen64plusae.turnip.pwnedbygary/paulscode.android.mupen64plusae.SplashActivity -a android.intent.action.VIEW -d \"{file.uri}\"" },

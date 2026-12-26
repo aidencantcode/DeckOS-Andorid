@@ -13,12 +13,19 @@ $suites = Get-ChildItem (Join-Path $BuildDir 'tests') -Recurse -Filter 'test_*.e
 if (-not $suites) { throw 'No test executables found — run tools\build.ps1 first.' }
 
 $passed = 0; $failed = 0; $skipped = 0; $problems = @()
+# four at a time: each suite is its own process with its own result file
+$runs = @()
 foreach ($exe in $suites) {
+    while (@($runs | Where-Object { -not $_.Process.HasExited }).Count -ge 4) { Start-Sleep -Milliseconds 25 }
     $result = Join-Path $out "$($exe.BaseName).txt"
-    Push-Location $exe.Directory.Parent.FullName
-    & $exe.FullName -o "$result,txt" | Out-Null
-    $code = $LASTEXITCODE
-    Pop-Location
+    $p = Start-Process -FilePath $exe.FullName -ArgumentList '-o', "`"$result,txt`"" -WorkingDirectory $exe.Directory.Parent.FullName -NoNewWindow -PassThru -RedirectStandardOutput "$result.out" -RedirectStandardError "$result.err"
+    $null = $p.Handle # keeps the exit code readable
+    $runs += [pscustomobject]@{ Exe = $exe; Result = $result; Process = $p }
+}
+foreach ($run in $runs) {
+    $exe = $run.Exe; $result = $run.Result
+    $run.Process.WaitForExit()
+    $code = $run.Process.ExitCode
     $totals = (Select-String -Path $result -Pattern '^Totals:' -ErrorAction SilentlyContinue).Line
     if ($totals -match 'Totals: (\d+) passed, (\d+) failed, (\d+) skipped') {
         $passed += [int]$Matches[1]; $failed += [int]$Matches[2]; $skipped += [int]$Matches[3]

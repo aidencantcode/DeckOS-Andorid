@@ -711,6 +711,7 @@ FocusScope {
                 MouseArea {
                     anchors.fill: parent
                     onClicked: if (!root.closeMenuVisible) {
+                        if (theme) theme.openPage(15) // DECKOS: the account page
                         root.goToZone(0); topButtonsRow.currentIndex = 3
                         topButtonsRow.forceActiveFocus(); sNav.stop(); sNav.play()
                     }
@@ -734,7 +735,8 @@ FocusScope {
             }
             Keys.onPressed: {
                 if (api.keys.isAccept(event) || event.key === Qt.Key_Return) {
-                    if (root.focusZone === 0 && topButtonsRow.currentIndex === 0) {
+                    if (root.focusZone === 0 && topButtonsRow.currentIndex === 3) theme.openPage(15) // DECKOS: the account page
+                    else if (root.focusZone === 0 && topButtonsRow.currentIndex === 0) {
                         theme.openPage(9)
                         event.accepted = true
                     }
@@ -763,12 +765,12 @@ FocusScope {
         GaussianBlur {
             anchors.fill: parent; source: bottomAreaSource
             radius: 150; samples: 64; transparentBorder: false
-            visible: !theme.highContrastBottomBar
+            visible: theme.glassBars && !theme.highContrastBottomBar
         }
         Rectangle {
             anchors.fill: parent; color: "black"
             opacity: theme.highContrastBottomBar ? 1.0
-                     : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : 0.6)
+                     : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : (theme.glassBars ? 0.6 : 0.86))
             Behavior on opacity { NumberAnimation { duration: 150 } }
         }
 
@@ -858,7 +860,9 @@ FocusScope {
         Item {
             anchors.fill: parent; z: 0
             MouseArea { anchors.fill: parent }
-            FastBlur { anchors.fill: parent; source: globalBlurSource; radius: 50; transparentBorder: false }
+            FastBlur { anchors.fill: parent; source: globalBlurSource;
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+        radius: 50; transparentBorder: false }
             Rectangle { anchors.fill: parent; color: "black"; opacity: 0.7 }
         }
 
@@ -930,7 +934,9 @@ FocusScope {
         opacity: (leftBar.x + leftBar.width) / leftBar.width
         visible: opacity > 0
         MouseArea { anchors.fill: parent; enabled: leftBar.isOpen; onClicked: { leftBar.toggle(); focusTimer.start() } }
-        FastBlur { anchors.fill: parent; source: globalBlurSource; radius: 50; transparentBorder: false }
+        FastBlur { anchors.fill: parent; source: globalBlurSource;
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+        radius: 50; transparentBorder: false }
         Rectangle { anchors.fill: parent; color: "black"; opacity: 0.7 }
     }
 
@@ -979,20 +985,14 @@ FocusScope {
 
         Rectangle {
             id: menuPanel
-            width: parent.width * 0.25; height: parent.height
+            width: parent.width * 0.25 * (root.theme ? root.theme.menuScale : 1); height: parent.height
             color: "#181B20"; anchors.left: parent.left; z: 1000
             x: leftBar.isOpen ? width * 0.2 : 0
             Behavior on x { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
-            ProfileBadge { // DECKOS: user picture + name (Settings > Profile)
-                theme: root.theme
-                anchors.left: parent.left; anchors.leftMargin: 40
-                anchors.right: parent.right; anchors.rightMargin: 20
-                y: parent.height * 0.105; height: parent.height * 0.075
-            }
             Column {
                 id: buttonColumn
-                anchors { left: parent.left; top: parent.top; topMargin: parent.height * 0.2 /* DECKOS: was 0.11, room for the profile */ }
+                anchors { left: parent.left; top: parent.top; topMargin: parent.height * 0.11 }
                 spacing: 0
             }
         }
@@ -1002,7 +1002,7 @@ FocusScope {
             FocusScope {
                 id: buttonScope
                 property string title: ""; property int buttonIndex: 0; property string icon: ""
-                width: menuPanel.width; height: Math.min(106, menuPanel.height * 0.085) /* DECKOS: was 106 */
+                width: menuPanel.width; height: Math.min(106, menuPanel.height * 0.085) * (root.theme ? Math.min(1, root.theme.menuScale * 1.05) : 1) /* DECKOS: was 106 */
                 property bool  isFocused: leftBar.isOpen && leftBar.currentIndex === buttonIndex // DECKOS: the selected button, not Qt focus (which can drift)
                 property color bgColor:   "transparent"
                 property color textColor: "#AAA"
@@ -1084,16 +1084,16 @@ FocusScope {
         id: enterAnim
         ScriptAction { script: { animatedContent.opacity = 0; animatedContent.scale = 0.95 } }
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 1;   duration: 225; easing.type: Easing.OutQuad }
-            NumberAnimation { target: animatedContent; property: "scale";   to: 1.0; duration: 225; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 1;   duration: 150; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "scale";   to: 1.0; duration: 150; easing.type: Easing.OutQuad }
         }
     }
 
     SequentialAnimation {
         id: exitAnim
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 0;    duration: 225; easing.type: Easing.InQuad }
-            NumberAnimation { target: animatedContent; property: "scale";   to: 0.95; duration: 225; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 0;    duration: 90; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "scale";   to: 0.95; duration: 90; easing.type: Easing.InQuad }
         }
         ScriptAction { script: theme.finalizeNavigation(nextPageIndex) }
     }

@@ -33,6 +33,14 @@ target_sources(pegasus-backend PRIVATE
     Scraper.cpp
     Scraper.h
     Storage.cpp
+    StorageUsage.cpp
+    StorageUsage.h
+    Recomps.cpp
+    Recomps.h
+    KeyPacer.cpp
+    KeyPacer.h
+    Community.cpp
+    Community.h
     Storage.h
     Trophies.cpp
     Trophies.h

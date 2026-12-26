@@ -85,7 +85,7 @@ FocusScope {
         id: head
         anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 70; rightMargin: 70; topMargin: 125 }
         spacing: 8
-        Text { text: "Downloads"; color: "white"; font.family: bold.name; font.pixelSize: 46 }
+        Text { text: "Downloads"; color: "white"; font.family: extrabold.name; font.pixelSize: 36 }
         Text {
             text: "Y  clears the finished ones"
             color: "#8F98A3"

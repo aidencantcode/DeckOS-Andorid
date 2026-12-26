@@ -21,6 +21,10 @@ HEADERS += \
     $$PWD/RaMatcher.h \
     $$PWD/RomLibrary.h \
     $$PWD/Storage.h \
+    $$PWD/StorageUsage.h \
+    $$PWD/Recomps.h \
+    $$PWD/KeyPacer.h \
+    $$PWD/Community.h \
     $$PWD/Scraper.h \
     $$PWD/Trophies.h \
     $$PWD/Updates.h \
@@ -44,6 +48,10 @@ SOURCES += \
     $$PWD/RaMatcher.cpp \
     $$PWD/RomLibrary.cpp \
     $$PWD/Storage.cpp \
+    $$PWD/StorageUsage.cpp \
+    $$PWD/Recomps.cpp \
+    $$PWD/KeyPacer.cpp \
+    $$PWD/Community.cpp \
     $$PWD/Scraper.cpp \
     $$PWD/Trophies.cpp \
     $$PWD/Updates.cpp \

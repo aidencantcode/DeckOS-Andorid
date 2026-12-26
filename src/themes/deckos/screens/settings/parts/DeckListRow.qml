@@ -21,10 +21,10 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 6
-        color: row.focused ? "#3A3F48" : "#1C1F25"
-        border.width: row.focused ? 3 : 0
-        border.color: "#C8D0DA"
+        radius: 4
+        color: row.focused ? "#3d4450" : "#23262e"
+        border.width: row.focused ? 2 : 0
+        border.color: "#dcdedf"
         Behavior on color { ColorAnimation { duration: 120 } }
     }
 

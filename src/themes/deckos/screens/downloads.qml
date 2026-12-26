@@ -224,6 +224,7 @@ FocusScope {
                 MouseArea { 
                     anchors.fill: parent; 
                     onClicked: {
+                        if (theme) theme.openPage(15) // DECKOS: the account page
                         root.goToZone(1)
                         topButtonsNames.currentIndex = 3
                     }
@@ -344,7 +345,7 @@ FocusScope {
     // ПАНЕЛЬ МЕНЮ
     Rectangle {
         id: menuPanel
-        width: parent.width * 0.25
+        width: parent.width * 0.25 * (root.theme ? root.theme.menuScale : 1)
         height: parent.height
         color: "#181B20"
         radius: 0
@@ -352,22 +353,16 @@ FocusScope {
         z: 1000
         x: leftBar.isOpen ? width * 0.2: 0
         opacity: leftBar.isOpen ? 1 : 0
-        Behavior on x { NumberAnimation { duration: 800; easing.type: Easing.OutBack } }
+        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: 0 } }
 
-        ProfileBadge { // DECKOS: user picture + name (Settings > Profile)
-            theme: root.theme
-            anchors.left: parent.left; anchors.leftMargin: 40
-            anchors.right: parent.right; anchors.rightMargin: 20
-            y: parent.height * 0.105; height: parent.height * 0.075
-        }
         Column {
             id: buttonColumn
             anchors {
                 left: parent.left
                 top: parent.top
                 leftMargin: 0
-                topMargin: parent.height * 0.2 /* DECKOS: was 0.11, room for the profile */
+                topMargin: parent.height * 0.11
             }
             spacing: 0
         }
@@ -382,7 +377,7 @@ FocusScope {
             property string title: ""
             property int buttonIndex: 0
             width: menuPanel.width
-            height: Math.min(106, menuPanel.height * 0.085) /* DECKOS: was 106 */
+            height: Math.min(106, menuPanel.height * 0.085) * (root.theme ? Math.min(1, root.theme.menuScale * 1.05) : 1) /* DECKOS: was 106 */
             
             // СВОЙСТВО ДЛЯ ПРОВЕРКИ ФОКУСА
             property bool isFocused: leftBar.isOpen && leftBar.currentIndex === buttonIndex // DECKOS: the selected button, not Qt focus (which can drift)

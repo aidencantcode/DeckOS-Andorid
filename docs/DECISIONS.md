@@ -524,3 +524,14 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
 ## 2026-12-26 — Recomps in the Store: RecompLauncher's catalogue
 - **Decision:** read `https://recomplauncher.com/pc-catalog.json` (public, robots.txt allows everything) at most once a day with its ETag, and keep only the Android entries. APKs come from each project's own GitHub release; the signing certificate must match the catalogue's `android_sig`.
 - **Not used:** Quiver's API (its code and API package are "all rights reserved"); handheldports.com's downloads (robots.txt closes them to programs) — linked only.
+
+## 2026-12-26 — Community tab from Steam's public hub, YouTube only with a key
+- **Decision:** the tab reads the game's public Steam community hub, store, news and trailers without an account, matched by the game's name (exact, or the same name plus an edition). YouTube videos show inside the tab only with the owner's YouTube Data API key; otherwise the tab links to YouTube's search.
+- **Why:** Steam's hub is open to everyone; YouTube's robots.txt closes its search page to programs.
+
+## 2026-12-26 — One pace for held directions
+- **Decision:** `KeyPacer` replaces Android's 50 ms key repeat for the D-pad: a pause, then an even, slightly faster repeat, and no new step before the last one was drawn.
+- **Why:** on heavy pages the repeats piled up; the selection stuttered and ran on after the button was let go.
+
+## 2026-12-26 — Unit tests run four at a time
+- **Decision:** `tools/test.ps1` runs four suites side by side, each with its own process and result file. Same suites, same totals; about 2 s.

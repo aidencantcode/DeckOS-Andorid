@@ -54,9 +54,8 @@ DeckSettingsPage {
 
     function buildRows() {
         var r = []
-        r.push({ type: "section", label: "DeckOS" })
-        r.push({ type: "info", label: "This version", value: function () { return u ? u.appVersion : "" } })
-        r.push({ type: "button", label: "Update DeckOS", accent: true,
+        // the card on top (header) says it all; this row acts
+        r.push({ type: "button", label: "Update DeckOS", accent: true, progress: function () { return u && u.app.state === "downloading" ? u.app.progress : -1 },
                  desc: function () { return updatesPage.appStatus() },
                  value: function () {
                      if (!u) return ""
@@ -76,7 +75,8 @@ DeckSettingsPage {
                  value: function () { return u && u.checking ? "…" : "" },
                  enabled: function () { return !!u && !u.checking },
                  activate: function () { u.check(true) } })
-        r.push({ type: "toggle", label: "Check by myself",
+        r.push({ type: "section", label: "Options" })
+        r.push({ type: "toggle", label: "Check by itself",
                  desc: "When DeckOS starts and every 12 hours (GitHub allows a device 60 looks an hour)",
                  value: function () { return u ? u.autoCheck : false },
                  toggle: function () { u.autoCheck = !u.autoCheck } })
@@ -94,23 +94,23 @@ DeckSettingsPage {
                  enabled: function () { return !!u && !u.canInstall },
                  activate: function () { u.openInstallSettings() } })
 
-        r.push({ type: "section", label: "Your emulators" })
-        var list = u ? u.emulators : []
+        r.push({ type: "section", label: "Your emulators and ports" })
+        // ports of the Store's Recomps tab too, and what has an update first
+        var list = u ? u.emulators.slice() : [], ports = u ? u.installedRecomps() : []
+        for (var p = 0; p < ports.length; p++) list.push(u.state(ports[p]))
+        list.sort(function (a, b) { return (b.update ? 1 : 0) - (a.update ? 1 : 0) })
         var any = false
         for (var i = 0; i < list.length; i++) {
             if (!list[i].installed) continue
             any = true
-            r.push((function (pkg, name) {
-                function cur() {
-                    var all = u.emulators
-                    for (var k = 0; k < all.length; k++) if (all[k].package === pkg) return all[k]
-                    return {}
-                }
-                return { type: "button", label: name,
+            r.push((function (pkg, name, app) {
+                function cur() { u.emulators; return u.state(pkg) } // read again when the list changes
+                return { type: "button", label: name, icon: "image://androidicons/" + app,
+                         progress: function () { var e = cur(); return e.state === "downloading" ? e.progress : -1 },
                          desc: function () { return updatesPage.emuStatus(cur()) },
                          value: function () { return updatesPage.emuValue(cur()) },
                          activate: function () { var e = cur(); if (e.update || e.state === "ready") u.updateEmulator(pkg); else u.openPage(pkg) } }
-            })(list[i].package, list[i].name))
+            })(list[i].id, list[i].name, list[i].package))
         }
         if (!any)
             r.push({ type: "info", label: "No emulator from the update list is installed",
@@ -120,5 +120,33 @@ DeckSettingsPage {
         return r
     }
 
-    rows: ((u ? u.emulators.length : 0), buildRows())
+    property int portsRevision: 0
+    Connections { target: updatesPage.u; function onInstalledChanged() { updatesPage.portsRevision++ } }
+    rows: ((u ? u.emulators.length : 0), portsRevision, buildRows())
+
+    header: Component {
+        Rectangle {
+            readonly property var a: updatesPage.u ? updatesPage.u.app : ({})
+            readonly property bool fresh: !a.update && !!a.latest
+            width: parent ? parent.width : 0
+            height: 150
+            radius: 3
+            color: "#23262e"
+            Rectangle {
+                id: badge
+                x: 28; anchors.verticalCenter: parent.verticalCenter
+                width: 94; height: 94; radius: 47
+                color: a.update ? th() : parent.fresh ? "#2f6b3a" : "#3d4450"
+                function th() { return theme ? theme.accent : "#1a9fff" }
+                Text { anchors.centerIn: parent; text: a.update ? "↓" : parent.parent.fresh ? "✓" : "D"; color: "white"; font.pixelSize: 46; font.family: bold.name }
+            }
+            Column {
+                anchors { left: badge.right; leftMargin: 28; right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
+                spacing: 8
+                Text { width: parent.width; text: a.update ? "DeckOS " + a.latest + " is ready for you" : parent.parent.fresh ? "DeckOS is up to date" : "DeckOS " + (a.installedVersion || ""); color: "white"; elide: Text.ElideRight; font.family: extrabold.name; font.pixelSize: 30 }
+                Text { width: parent.width; text: "You have version " + (a.installedVersion || "?") + (updatesPage.u && updatesPage.u.checking ? "   ·   looking for new versions…" : "   ·   checked " + updatesPage.ago(updatesPage.u ? updatesPage.u.lastCheck : 0)); color: "#a0a5ab"; elide: Text.ElideRight; font.family: bold.name; font.pixelSize: 19 }
+                Text { width: parent.width; text: "Downloaded installers are deleted as soon as they are installed, and when DeckOS closes"; color: "#67707b"; elide: Text.ElideRight; font.family: bold.name; font.pixelSize: 17 }
+            }
+        }
+    }
 }

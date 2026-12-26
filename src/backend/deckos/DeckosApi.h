@@ -26,6 +26,9 @@ class DeviceDownloads;
 class Goldberg;
 class Trophies;
 class Permissions;
+class Community;
+class Recomps;
+class StorageUsage;
 
 class DeckosApi : public QObject {
     Q_OBJECT
@@ -57,6 +60,12 @@ class DeckosApi : public QObject {
     Q_PROPERTY(QObject* trophies READ trophiesObj CONSTANT)
     /// Settings › Permissions and Access (Permissions.h)
     Q_PROPERTY(QObject* permissions READ permissionsObj CONSTANT)
+    /// the game page's Community tab and trailers (Community.h)
+    Q_PROPERTY(QObject* community READ communityObj CONSTANT)
+    /// the Store's native ports (Recomps.h)
+    Q_PROPERTY(QObject* recomps READ recompsObj CONSTANT)
+    /// Settings › Storage, Library › Other (StorageUsage.h)
+    Q_PROPERTY(QObject* storage READ storageObj CONSTANT)
     /// PC test hook: DECKOS_OPEN_GAME=<title>[|achievements] opens that game's page at start ("" on Android)
     Q_PROPERTY(QString testOpenGame READ testOpenGame CONSTANT)
 
@@ -115,6 +124,9 @@ public:
     QObject* goldbergObj() const;
     QObject* trophiesObj() const;
     QObject* permissionsObj() const;
+    QObject* communityObj() const;
+    QObject* recompsObj() const;
+    QObject* storageObj() const;
     QString testOpenGame() const;
     Updates* updates() const { return m_updates; }
     InGame* ingame() const { return m_ingame; }
@@ -149,6 +161,9 @@ private:
     Goldberg* const m_goldberg;
     Trophies* const m_trophies;
     Permissions* const m_permissions;
+    Community* const m_community;
+    Recomps* const m_recomps;
+    StorageUsage* const m_storage;
     bool m_started = false;
     bool m_refresh_on_return = false; // an app is being uninstalled: reload the library when DeckOS is back
 };

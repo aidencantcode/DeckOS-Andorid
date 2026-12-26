@@ -12,6 +12,10 @@
 #include "DeviceDownloads.h"
 #include "Goldberg.h"
 #include "Permissions.h"
+#include "Community.h"
+#include "KeyPacer.h"
+#include "Recomps.h"
+#include "StorageUsage.h"
 #include "Trophies.h"
 #include "InGame.h"
 #include "MediaLibrary.h"
@@ -68,7 +72,11 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
     , m_goldberg(new Goldberg(this))
     , m_trophies(new Trophies(this))
     , m_permissions(new Permissions(this))
+    , m_community(new Community(m_goldberg, m_scraper, this))
+    , m_recomps(new Recomps(m_updates, this))
+    , m_storage(new StorageUsage(api, m_library, m_goldberg, this))
 {
+    new KeyPacer(this);
     // the in-game popup for GoldBerg achievements needs the running game's unlock files
     m_ingame->setGoldberg(m_goldberg);
     // a scan that changed system files reloads the library (from the cache for everything else)
@@ -91,8 +99,10 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
     connect(qApp, &QGuiApplication::applicationStateChanged, m_updates, [this](Qt::ApplicationState s) {
         if (s == Qt::ApplicationActive)
             m_updates->onAppActive();
-        if (s == Qt::ApplicationActive)
+        if (s == Qt::ApplicationActive) {
             takeOutsideSessions();
+            m_storage->onAppActive();
+        }
         // DECKOS: back from Android's uninstall dialog (Properties › Delete / Hide)
         if (s == Qt::ApplicationActive && m_refresh_on_return) {
             m_refresh_on_return = false;
@@ -100,6 +110,10 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
         }
     });
 }
+
+QObject* DeckosApi::communityObj() const { return m_community; }
+QObject* DeckosApi::recompsObj() const { return m_recomps; }
+QObject* DeckosApi::storageObj() const { return m_storage; }
 
 QObject* DeckosApi::mediaObj() const
 {

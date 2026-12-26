@@ -43,6 +43,7 @@ class Scraper : public QObject {
 
     Q_PROPERTY(QString steamGridDbKey READ steamGridDbKey WRITE setSteamGridDbKey NOTIFY settingsChanged)
     Q_PROPERTY(QString theGamesDbKey READ theGamesDbKey WRITE setTheGamesDbKey NOTIFY settingsChanged)
+    Q_PROPERTY(QString youtubeKey READ youtubeKey WRITE setYoutubeKey NOTIFY settingsChanged)
     Q_PROPERTY(bool autoScrape READ autoScrape WRITE setAutoScrape NOTIFY settingsChanged)
     Q_PROPERTY(bool fetchDescriptions READ fetchDescriptions WRITE setFetchDescriptions NOTIFY settingsChanged)
     Q_PROPERTY(bool useLibretroThumbnails READ useLibretroThumbnails WRITE setUseLibretroThumbnails NOTIFY settingsChanged)
@@ -86,6 +87,9 @@ public:
 
     const QString& steamGridDbKey() const { return m_sgdb_key; }
     const QString& theGamesDbKey() const { return m_tgdb_key; }
+    /// DECKOS: YouTube Data API key (YOUTUBE_API_KEY in keys.txt), for the Community tab's videos
+    const QString& youtubeKey() const { return m_youtube_key; }
+    void setYoutubeKey(const QString&);
     bool autoScrape() const { return m_auto; }
     bool fetchDescriptions() const { return m_descriptions; }
     bool useLibretroThumbnails() const { return m_libretro; }
@@ -124,6 +128,7 @@ private:
 
     QString m_sgdb_key;
     QString m_tgdb_key;
+    QString m_youtube_key;
     bool m_auto = false;
     bool m_descriptions = true;
     bool m_libretro = true;

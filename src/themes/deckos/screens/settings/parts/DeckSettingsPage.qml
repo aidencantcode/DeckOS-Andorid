@@ -1,19 +1,22 @@
-// DECKOS: generic Steam-style settings page for the pages DeckOS adds to StMini's Settings screen
-// (Library, Profile, the rebuilt General/System pages). Looks and behaves like StMini's own pages:
+// DECKOS: one page of Settings, drawn like Steam Big Picture's (Settings › Display): a bold title, section
+// headings, flat cards with a thin line between their rows, blue only on switches and sliders.
 // settings.qml drives it through activeItemIndex / maxItemIndex / sliderActive / handleAccept() /
 // handleLeft() / handleRight() / handleCancel().
 //
 // rows: array of plain objects
-//   { type: "section", label }                          - heading, skipped by navigation
+//   { type: "section", label }                          - heading, skipped by navigation; starts a new card
 //   { type: "toggle",  label, desc, value(), toggle() }  - on/off switch
 //   { type: "choice",  label, desc, value(), next(), prev() }  - Left/Right (or A) cycles the value
+//   { type: "slider",  label, desc, value() (0..1), text(), next(), prev(), set(0..1) } - Left/Right, or a finger
 //   { type: "button",  label, desc, value(), activate(), accent, danger (red) } - A runs it; value() = text on the right
 //   { type: "info",    label, desc, value() }            - read-only text
 // value may also be a plain value instead of a function
 // optional on every row: enabled() -> bool (greyed out and ignored when false)
 // optional on buttons/info: icon (image source, or a letter tile from letter), tags: [{ text, color }]
-// (chips after the label), secondary() + secondaryLabel - what X does on that row (shown in the footer)
+// (chips after the label), secondary() + secondaryLabel - what X does on that row (shown in the footer),
+// progress() 0..1 (a thin bar under the row; below 0: none)
 // value()/enabled()/desc/icon/tags may be functions reading QML properties; the page updates when those change.
+// header: an Item shown between the title and the rows (scrolls with them)
 import QtQuick 2.15
 
 Item {
@@ -22,12 +25,14 @@ Item {
 
     property string title: ""
     property var rows: []
+    property Component header: null
 
     property int activeItemIndex: 0
     property int maxItemIndex: Math.max(0, rows.length - 1)
     readonly property var activeRow: (activeItemIndex >= 0 && activeItemIndex < rows.length) ? rows[activeItemIndex] : null
+    readonly property color accent: (typeof theme !== "undefined" && theme) ? theme.accent : "#1a9fff"
     // settings.qml hands Left/Right to the page only while this is true (otherwise they switch panes)
-    readonly property bool sliderActive: activeZone === 1 && !!activeRow && activeRow.type === "choice"
+    readonly property bool sliderActive: activeZone === 1 && !!activeRow && (activeRow.type === "choice" || activeRow.type === "slider")
 
     function rowEnabled(r) { return !r.enabled || r.enabled() }
 
@@ -39,6 +44,7 @@ Item {
         if (!r || !rowEnabled(r)) return
         if (r.type === "toggle") { r.toggle(); playAccept() }
         else if (r.type === "choice") { r.next(); playNav() }
+        else if (r.type === "slider" && r.reset) { r.reset(); playAccept() }
         else if (r.type === "button") { playAccept(); r.activate() }
     }
     // DECKOS: X on a row that has a second action (an emulator's Get / Update)
@@ -54,14 +60,12 @@ Item {
         r.secondary()
         return true
     }
-    function handleLeft() {
+    function stepRow(name) {
         var r = activeRow
-        if (r && r.type === "choice" && rowEnabled(r)) { r.prev(); playNav() }
+        if (r && (r.type === "choice" || r.type === "slider") && rowEnabled(r)) { r[name](); playNav() }
     }
-    function handleRight() {
-        var r = activeRow
-        if (r && r.type === "choice" && rowEnabled(r)) { r.next(); playNav() }
-    }
+    function handleLeft() { stepRow("prev") }
+    function handleRight() { stepRow("next") }
     // sub-pages (e.g. one system on the Emulators page) set this: B returns true when it went back itself
     property var backHandler: null
     function handleBack() { return backHandler ? backHandler() === true : false }
@@ -104,43 +108,49 @@ Item {
     function ensureVisible() {
         var item = repeater.itemAt(activeItemIndex)
         if (!item) return
-        var top = item.y
-        var bottom = item.y + item.height
-        if (top < flick.contentY + 20) flick.contentY = Math.max(0, top - 20)
+        var first = nearestSelectable(0, 1) === activeItemIndex
+        var top = first ? 0 : item.y + column.y - 70 // the heading above it stays in sight
+        var bottom = item.y + column.y + item.height
+        if (top < flick.contentY) flick.contentY = Math.max(0, top)
         else if (bottom > flick.contentY + flick.height - 20)
             flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), bottom - flick.height + 20)
     }
 
-    Text {
-        id: pageTitle
-        text: page.title
-        color: "white"
-        font.pixelSize: 50
-        font.family: bold.name
-        font.bold: true
-        anchors.top: parent.top
-        anchors.topMargin: 70
-        anchors.left: parent.left
-        anchors.leftMargin: 50
-    }
-
     Flickable {
         id: flick
-        anchors.top: pageTitle.bottom
-        anchors.topMargin: 10
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 90 // above the button-hint footer
+        anchors.fill: parent
+        anchors.topMargin: 48 // settings.qml's pane reaches under the top bar and the button hints
+        anchors.bottomMargin: 50
         contentWidth: width
-        contentHeight: column.height
+        contentHeight: column.y + column.height + 40
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        Behavior on contentY { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
+        Behavior on contentY { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+        Text {
+            id: pageTitle
+            x: 54
+            y: 22
+            text: page.title
+            color: "white"
+            font.pixelSize: 36
+            font.family: extrabold.name
+        }
+
+        Loader {
+            id: headerLoader
+            x: 54
+            y: pageTitle.y + pageTitle.height + 22
+            width: flick.width - 106
+            active: page.header !== null
+            sourceComponent: page.header
+        }
 
         Column {
             id: column
-            width: flick.width
+            x: 54
+            y: headerLoader.active ? headerLoader.y + headerLoader.height : pageTitle.y + pageTitle.height + 6
+            width: flick.width - 106
 
             Repeater {
                 id: repeater
@@ -148,7 +158,7 @@ Item {
                 // QVariantMap and drop its functions (value/toggle/...)
                 model: page.rows.length
 
-                delegate: Rectangle {
+                delegate: Item {
                     id: rowItem
                     readonly property var row: page.rows[index] || ({})
                     readonly property bool isSection: row.type === "section"
@@ -161,33 +171,51 @@ Item {
                     readonly property string letter: row.letter || ""
                     readonly property bool hasIcon: !isSection && (iconSrc !== "" || letter !== "")
                     readonly property var tags: typeof row.tags === "function" ? (row.tags() || []) : (row.tags || [])
+                    readonly property real bar: row.progress ? row.progress() : -1
+                    readonly property bool last: index + 1 >= page.rows.length || page.rows[index + 1].type === "section"
 
                     width: column.width
-                    height: isSection ? 80 : (descText !== "" ? 130 : 90)
-                    color: active ? "#30343A" : "transparent"
-                    opacity: on ? 1.0 : 0.45
+                    height: isSection ? (row.label ? 76 : 30) : Math.max(hasIcon ? 92 : 70, texts.height + 36)
 
                     // heading
                     Text {
                         visible: rowItem.isSection
-                        text: row.label
-                        color: "#8b929a"
-                        font.pixelSize: 24
-                        font.family: bold.name
-                        font.capitalization: Font.AllUppercase
+                        text: row.label || ""
+                        color: "#dcdedf"
+                        font.pixelSize: 25
+                        font.family: extrabold.name
                         anchors.left: parent.left
-                        anchors.leftMargin: 50
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 14
+                        anchors.bottomMargin: 12
+                    }
+
+                    Rectangle {
+                        id: card
+                        visible: !rowItem.isSection
+                        anchors.fill: parent
+                        color: rowItem.active ? "#3d4450" : "#23262e"
+                        opacity: rowItem.on ? 1.0 : 0.6
+                    }
+                    Rectangle { // between the rows of one card
+                        visible: !rowItem.isSection && !rowItem.last
+                        height: 1; color: "#12ffffff"
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                        anchors.leftMargin: 18; anchors.rightMargin: 18
+                    }
+                    Rectangle { // download or scan progress
+                        visible: rowItem.bar >= 0
+                        height: 4; color: page.accent
+                        width: parent.width * Math.max(0, Math.min(1, rowItem.bar))
+                        anchors.left: parent.left; anchors.bottom: parent.bottom
                     }
 
                     // DECKOS: the app's icon, or a letter tile
                     Rectangle {
                         id: iconTile
                         visible: rowItem.hasIcon
-                        width: 72; height: 72; radius: 12
+                        width: 60; height: 60; radius: 10
                         anchors.left: parent.left
-                        anchors.leftMargin: 50
+                        anchors.leftMargin: 18
                         anchors.verticalCenter: parent.verticalCenter
                         color: iconImage.status === Image.Ready ? "transparent" : "#3D4450"
                         Text {
@@ -195,7 +223,7 @@ Item {
                             anchors.centerIn: parent
                             text: rowItem.letter !== "" ? rowItem.letter : String(row.label || "?").charAt(0).toUpperCase()
                             color: "white"
-                            font.pixelSize: 34
+                            font.pixelSize: 28
                             font.family: bold.name
                         }
                         Image {
@@ -209,13 +237,15 @@ Item {
                     }
 
                     Column {
+                        id: texts
                         visible: !rowItem.isSection
+                        opacity: rowItem.on ? 1.0 : 0.45
                         anchors.left: rowItem.hasIcon ? iconTile.right : parent.left
-                        anchors.leftMargin: rowItem.hasIcon ? 26 : 50
+                        anchors.leftMargin: 18
                         anchors.right: rightSide.left
                         anchors.rightMargin: 30
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 22
+                        spacing: 6
 
                         Item {
                             width: parent.width
@@ -223,9 +253,9 @@ Item {
                             Text {
                                 id: labelText
                                 width: Math.min(implicitWidth, parent.width - (tagRow.width > 0 ? tagRow.width + 16 : 0))
-                                text: row.label
-                                color: row.danger ? "#ff5a52" : row.accent ? (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff") : "white"
-                                font.pixelSize: 30
+                                text: row.label || ""
+                                color: row.danger ? "#ff5a52" : row.accent && rowItem.on ? page.accent : rowItem.active ? "white" : "#dcdedf"
+                                font.pixelSize: 25
                                 font.family: bold.name
                                 elide: Text.ElideRight
                             }
@@ -233,23 +263,23 @@ Item {
                             Row {
                                 id: tagRow
                                 anchors.left: labelText.right
-                                anchors.leftMargin: 16
+                                anchors.leftMargin: 14
                                 anchors.verticalCenter: labelText.verticalCenter
-                                spacing: 10
+                                spacing: 8
                                 Repeater {
                                     model: rowItem.tags.length
                                     delegate: Rectangle {
                                         readonly property var tag: rowItem.tags[index] || ({})
-                                        height: 34
-                                        width: tagText.implicitWidth + 22
-                                        radius: 4
+                                        height: 28
+                                        width: tagText.implicitWidth + 18
+                                        radius: 3
                                         color: tag.color || "#3D4450"
                                         Text {
                                             id: tagText
                                             anchors.centerIn: parent
                                             text: tag.text || ""
                                             color: "white"
-                                            font.pixelSize: 19
+                                            font.pixelSize: 16
                                             font.family: bold.name
                                             font.capitalization: Font.AllUppercase
                                         }
@@ -261,9 +291,11 @@ Item {
                             visible: rowItem.descText !== ""
                             width: parent.width
                             text: rowItem.descText
-                            color: "lightgray"
-                            font.pixelSize: 24
+                            color: rowItem.active ? "#c7ccd3" : "#a0a5ab"
+                            font.pixelSize: 19
                             font.family: bold.name
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 3
                             elide: Text.ElideRight
                         }
                     }
@@ -271,55 +303,50 @@ Item {
                     Item {
                         id: rightSide
                         visible: !rowItem.isSection
+                        opacity: rowItem.on ? 1.0 : 0.45
                         anchors.right: parent.right
-                        anchors.rightMargin: 50
+                        anchors.rightMargin: 22
                         anchors.verticalCenter: parent.verticalCenter
                         height: parent.height
-                        width: row.type === "toggle" ? 72
-                             : row.type === "choice" ? 430
-                             : valueText.text !== "" ? Math.min(valueText.implicitWidth + 50, rowItem.width * 0.45)
+                        width: row.type === "toggle" ? 58
+                             : row.type === "choice" ? 340
+                             : row.type === "slider" ? Math.min(520, rowItem.width * 0.45)
+                             : valueText.text !== "" ? Math.min(valueText.implicitWidth + 40, rowItem.width * 0.45)
                              : 40
 
-                        // toggle switch (same look as StMini's)
-                        Rectangle {
+                        Rectangle { // switch
                             visible: row.type === "toggle"
-                            width: 72; height: 44; radius: 44
+                            width: 58; height: 33; radius: 17
                             anchors.verticalCenter: parent.verticalCenter
-                            color: rowItem.val === true ? "#00ACFF" : "#31343B"
-                            border.color: rowItem.active ? "gray" : "transparent"
-                            border.width: 6
+                            color: rowItem.val === true ? page.accent : rowItem.active ? "#5d6472" : "#3d4450"
+                            Behavior on color { ColorAnimation { duration: 120 } }
                             Rectangle {
-                                width: 44; height: 44; radius: 44
+                                width: 33; height: 33; radius: 17
                                 color: "white"
-                                border.color: rowItem.active ? "gray" : "transparent"
-                                border.width: 3
-                                anchors.verticalCenter: parent.verticalCenter
                                 x: rowItem.val === true ? parent.width - width : 0
-                                Behavior on x { NumberAnimation { duration: 150 } }
+                                Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                             }
                         }
 
-                        // choice box with arrows
-                        Rectangle {
+                        Rectangle { // choice box with arrows
                             visible: row.type === "choice"
-                            anchors.fill: parent
-                            anchors.topMargin: (parent.height - 80) / 2
-                            anchors.bottomMargin: (parent.height - 80) / 2
-                            radius: 5
-                            color: rowItem.active ? "gray" : "#31343B"
+                            width: parent.width; height: 50
+                            anchors.verticalCenter: parent.verticalCenter
+                            radius: 3
+                            color: rowItem.active ? "#67707b" : "#3d4450"
                             Text {
                                 text: "◀"
                                 visible: rowItem.active
-                                color: "white"; font.pixelSize: 20
-                                anchors.left: parent.left; anchors.leftMargin: 18
+                                color: "white"; font.pixelSize: 16
+                                anchors.left: parent.left; anchors.leftMargin: 14
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
                                 text: row.type === "choice" && rowItem.val !== undefined ? String(rowItem.val) : ""
                                 color: "white"
-                                font.pixelSize: 28
+                                font.pixelSize: 22
                                 font.family: bold.name
-                                width: parent.width - 100
+                                width: parent.width - 76
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 anchors.centerIn: parent
@@ -327,9 +354,48 @@ Item {
                             Text {
                                 text: "▶"
                                 visible: rowItem.active
-                                color: "white"; font.pixelSize: 20
-                                anchors.right: parent.right; anchors.rightMargin: 18
+                                color: "white"; font.pixelSize: 16
+                                anchors.right: parent.right; anchors.rightMargin: 14
                                 anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        Item { // slider
+                            id: slider
+                            visible: row.type === "slider"
+                            anchors.fill: parent
+                            readonly property real part: row.type === "slider" ? Math.max(0, Math.min(1, Number(rowItem.val) || 0)) : 0
+                            Text {
+                                id: sliderText
+                                width: 92
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                horizontalAlignment: Text.AlignRight
+                                text: row.text ? row.text() : Math.round(slider.part * 100) + "%"
+                                color: "white"
+                                font.pixelSize: 22
+                                font.family: bold.name
+                            }
+                            Rectangle {
+                                id: track
+                                height: 8; radius: 4
+                                anchors.left: parent.left
+                                anchors.right: sliderText.left
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: rowItem.active ? "#5d6472" : "#3d4450"
+                                Rectangle {
+                                    height: parent.height; radius: 4
+                                    width: knob.x + knob.width / 2
+                                    color: page.accent
+                                }
+                                Rectangle {
+                                    id: knob
+                                    width: rowItem.active ? 30 : 24; height: width; radius: width / 2
+                                    color: "white"
+                                    x: slider.part * (track.width - width)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
                             }
                         }
 
@@ -338,13 +404,13 @@ Item {
                             id: valueText
                             visible: row.type === "button" || row.type === "info"
                             text: (row.type === "button" || row.type === "info") && rowItem.val !== undefined && rowItem.val !== null ? String(rowItem.val) : ""
-                            color: "lightgray"
-                            font.pixelSize: 26
+                            color: "#c7ccd3"
+                            font.pixelSize: 21
                             font.family: bold.name
                             elide: Text.ElideLeft
-                            width: Math.min(implicitWidth, parent.width - (chevron.visible ? 40 : 0))
+                            width: Math.min(implicitWidth, parent.width - (chevron.visible ? 34 : 0))
                             anchors.right: chevron.visible ? chevron.left : parent.right
-                            anchors.rightMargin: chevron.visible ? 16 : 0
+                            anchors.rightMargin: chevron.visible ? 14 : 0
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
@@ -352,30 +418,37 @@ Item {
                             visible: row.type === "button"
                             text: "›"
                             color: rowItem.active ? "white" : "#8b929a"
-                            font.pixelSize: 44
+                            font.pixelSize: 36
                             font.family: bold.name
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: -3
                         }
                     }
 
-                    Rectangle {
-                        visible: !rowItem.isSection
-                        height: 1; width: parent.width - 100; color: "#333"
-                        anchors.bottom: parent.bottom
-                        anchors.horizontalCenter: parent.horizontalCenter
-                    }
-
                     MouseArea {
+                        id: touch
                         anchors.fill: parent
                         enabled: !rowItem.isSection
+                        preventStealing: sliding
+                        property bool sliding: false
+                        function slide(x) {
+                            var p = mapToItem(track, x, 0)
+                            row.set(Math.max(0, Math.min(1, (p.x - knob.width / 2) / (track.width - knob.width))))
+                        }
+                        onPressed: {
+                            sliding = row.type === "slider" && !!row.set && rowItem.on && mapToItem(track, mouse.x, 0).x > -20
+                            if (sliding) { activeZone = 1; page.activeItemIndex = index; slide(mouse.x) }
+                        }
+                        onPositionChanged: if (sliding) slide(mouse.x)
+                        onReleased: sliding = false
+                        onCanceled: sliding = false
                         onClicked: {
-                            if (activeZone === 1 && page.activeItemIndex === index) {
-                                page.handleAccept()
-                            } else {
-                                activeZone = 1
-                                page.activeItemIndex = index
-                            }
+                            if (row.type === "slider") { activeZone = 1; page.activeItemIndex = index; return }
+                            var here = activeZone === 1 && page.activeItemIndex === index
+                            activeZone = 1
+                            page.activeItemIndex = index
+                            if (here || row.type === "toggle") page.handleAccept()
                         }
                     }
                 }

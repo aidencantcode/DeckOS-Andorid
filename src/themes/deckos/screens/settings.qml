@@ -123,7 +123,7 @@ FocusScope {
         Rectangle {
             id: background
             anchors.fill: parent
-            color: theme.hasCustomBackground ? "transparent" : "#0F1318"
+            color: theme.hasCustomBackground ? "transparent" : "#1b1c21"
         }
 
         Row {
@@ -134,9 +134,9 @@ FocusScope {
             // ── ЛЕВАЯ ЗОНА (меню настроек) ─────────────────────────────
             Rectangle {
                 id: left
-                width: parent.width * 0.26
+                width: parent.width * 0.22
                 height: parent.height
-                color: "#23262B"
+                color: "#2f3136"
 
                 property var buttons: []
 
@@ -178,7 +178,8 @@ FocusScope {
                     Rectangle {
                         id: btnRoot
                         width: parent.width
-                        height: 78 // DECKOS: the list scrolls now (was 90, then squeezed to fit 12 sections)
+                        height: 66 + (gapAbove ? 26 : 0) // DECKOS: Steam's compact list, in groups; it scrolls
+                        property bool gapAbove: false
 
                         property string title: ""
                         property int    buttonIndex: 0
@@ -186,42 +187,63 @@ FocusScope {
                         property string qmlSource: ""
 
                         // Подсветка активной кнопки
-                        color: (activeMenuIndex === btnRoot.buttonIndex) ? "#464950" : "transparent"
-                        Behavior on color { ColorAnimation { duration: 150 } }
+                        readonly property bool current: activeMenuIndex === btnRoot.buttonIndex
+                        color: "transparent"
+                        Rectangle { // between the groups
+                            visible: btnRoot.gapAbove
+                            x: 42; y: 12; height: 1
+                            width: parent.width - 84
+                            color: "#50545c"
+                        }
+                        Rectangle { // the selected one: Steam's blue, fading out to the right
+                            id: highlight
+                            visible: btnRoot.current
+                            width: parent.width; height: 66
+                            anchors.bottom: parent.bottom
+                            readonly property color tint: root.theme ? root.theme.accent : "#1a9fff"
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: Qt.rgba(highlight.tint.r, highlight.tint.g, highlight.tint.b, activeZone === 0 ? 0.62 : 0.3) }
+                                GradientStop { position: 1; color: Qt.rgba(highlight.tint.r, highlight.tint.g, highlight.tint.b, 0) }
+                            }
+                            Rectangle { width: 3; height: parent.height; color: highlight.tint }
+                        }
 
                         Row {
                             anchors.left: parent.left
                             anchors.leftMargin: 40
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 35
+                            anchors.verticalCenter: parent.bottom
+                            anchors.verticalCenterOffset: -33
+                            spacing: 22
 
                             // DECKOS: the icon font's glyph, or a DeckOS icon (assets/menu-icons/*.svg)
                             Item {
-                                width: 44; height: 44
+                                width: 36; height: 36
+                                opacity: btnRoot.current ? 1 : 0.75
                                 anchors.verticalCenter: parent.verticalCenter
                                 Text {
                                     visible: !btnRoot.icon.endsWith(".svg")
                                     anchors.centerIn: parent
                                     text: visible ? btnRoot.icon : ""
                                     font.family: icons.name
-                                    font.pixelSize: 40
+                                    font.pixelSize: 32
                                     color: "white"
                                 }
                                 Image {
                                     visible: btnRoot.icon.endsWith(".svg")
                                     anchors.centerIn: parent
-                                    width: 36; height: 36
+                                    width: 29; height: 29
                                     source: visible ? btnRoot.icon : ""
                                     sourceSize: Qt.size(72, 72)
                                     smooth: true
                                 }
                             }
                             Text {
-                                width: left.width - 40 - 44 - 35 - 24
+                                width: left.width - 40 - 36 - 22 - 20
                                 text: btnRoot.title
-                                font.pixelSize: 30
+                                font.pixelSize: 25
                                 font.family: bold.name
-                                color: "white"
+                                color: btnRoot.current ? "white" : "#b8bcc2"
                                 elide: Text.ElideRight
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -245,6 +267,7 @@ FocusScope {
                     // DECKOS: Library and Profile added (Pegasus settings + user profile live here now)
                     var pages = [
                         ["General",       "w", "settings/general.qml"],
+                        ["Storage",       "../assets/menu-icons/drive.svg", "settings/storage.qml"], /* DECKOS: games and apps by size */
                         ["Systems",       "../assets/menu-icons/systems.svg", "settings/systems.qml"], /* DECKOS: add / edit systems */
                         ["Library",       "L", "settings/library.qml"],
                         ["Collections",   "L", "settings/collections.qml"], /* DECKOS: hide, rename, games folder */
@@ -263,7 +286,8 @@ FocusScope {
                     ]
                     var btns = []
                     for (var i = 0; i < pages.length; i++)
-                        btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": pages[i][0], "buttonIndex": i, "icon": pages[i][1], "qmlSource": pages[i][2] }))
+                        btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": pages[i][0], "buttonIndex": i, "icon": pages[i][1], "qmlSource": pages[i][2],
+                                    "gapAbove": ["Systems", "GoldBerg", "Profile", "Permissions and Access"].indexOf(pages[i][0]) !== -1 }))
                     left.buttons = btns
                 }
             }
@@ -271,10 +295,10 @@ FocusScope {
                         // ── ПРАВАЯ ЗОНА (контент) ──────────────────────────────────
             Rectangle {
                 id: rightZone
-                width: parent.width * 0.74
+                width: parent.width * 0.78
                 height: parent.height - topBar.height
                 anchors.verticalCenter: parent.verticalCenter
-                color: theme.hasCustomBackground ? "transparent" : "#0F1318"
+                color: theme.hasCustomBackground ? "transparent" : "#1b1c21"
                 clip: false // ВАЖНО: обрезает контент при анимации за пределами зоны
 
                 Loader {
@@ -289,12 +313,12 @@ FocusScope {
                     
                     // 1. Старая страница уходит (на 5% высоты) со снижением Opacity
                     ParallelAnimation {
-                        NumberAnimation { target: contentLoader; property: "opacity"; to: 0.1; duration: 150; easing.type: Easing.InOutQuad }
+                        NumberAnimation { target: contentLoader; property: "opacity"; to: 0.1; duration: 60; easing.type: Easing.InOutQuad }
                         NumberAnimation { 
                             target: contentLoader; 
                             property: "y"; 
                             to: animDirection === 1 ? -rightZone.height * 0.05 : rightZone.height * 0.05; 
-                            duration: 150; 
+                            duration: 60;
                             easing.type: Easing.InOutQuad 
                         }
                     }
@@ -309,8 +333,8 @@ FocusScope {
                     
                     // 3. Новая страница плавно появляется и сдвигается в 0 координату
                     ParallelAnimation {
-                        NumberAnimation { target: contentLoader; property: "opacity"; to: 1; duration: 150; easing.type: Easing.InOutQuad }
-                        NumberAnimation { target: contentLoader; property: "y"; to: 0; duration: 150; easing.type: Easing.InOutQuad }
+                        NumberAnimation { target: contentLoader; property: "opacity"; to: 1; duration: 110; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: contentLoader; property: "y"; to: 0; duration: 110; easing.type: Easing.OutQuad }
                     }
                 }
             }
@@ -733,6 +757,7 @@ FocusScope {
                 MouseArea {
                     anchors.fill: parent
                     onClicked: if (!root.closeMenuVisible) {
+                        if (theme) theme.openPage(15) // DECKOS: the account page
                         root.goToZone(0); topButtonsRow.currentIndex = 3
                         topButtonsRow.forceActiveFocus(); sNav.stop(); sNav.play()
                     }
@@ -756,7 +781,8 @@ FocusScope {
             }
             Keys.onPressed: {
                 if (api.keys.isAccept(event) || event.key === Qt.Key_Return) {
-                    if (root.focusZone === 0 && topButtonsRow.currentIndex === 0) {
+                    if (root.focusZone === 0 && topButtonsRow.currentIndex === 3) theme.openPage(15) // DECKOS: the account page
+                    else if (root.focusZone === 0 && topButtonsRow.currentIndex === 0) {
                         theme.openPage(9)
                         event.accepted = true
                     }
@@ -785,12 +811,12 @@ FocusScope {
         GaussianBlur {
             anchors.fill: parent; source: bottomAreaSource
             radius: 150; samples: 64; transparentBorder: false
-            visible: !theme.highContrastBottomBar
+            visible: theme.glassBars && !theme.highContrastBottomBar
         }
         Rectangle {
             anchors.fill: parent; color: "black"
             opacity: theme.highContrastBottomBar ? 1.0
-                     : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : 0.6)
+                     : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : (theme.glassBars ? 0.6 : 0.86))
             Behavior on opacity { NumberAnimation { duration: 150 } }
         }
 
@@ -888,7 +914,9 @@ FocusScope {
         Item {
             anchors.fill: parent; z: 0
             MouseArea { anchors.fill: parent }
-            FastBlur { anchors.fill: parent; source: globalBlurSource; radius: 50; transparentBorder: false }
+            FastBlur { anchors.fill: parent; source: globalBlurSource;
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+        radius: 50; transparentBorder: false }
             Rectangle { anchors.fill: parent; color: "black"; opacity: 0.7 }
         }
 
@@ -960,7 +988,9 @@ FocusScope {
         opacity: (leftBar.x + leftBar.width) / leftBar.width
         visible: opacity > 0
         MouseArea { anchors.fill: parent; enabled: leftBar.isOpen; onClicked: { leftBar.toggle(); focusTimer.start() } }
-        FastBlur { anchors.fill: parent; source: globalBlurSource; radius: 50; transparentBorder: false }
+        FastBlur { anchors.fill: parent; source: globalBlurSource;
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+        radius: 50; transparentBorder: false }
         Rectangle { anchors.fill: parent; color: "black"; opacity: 0.7 }
     }
 
@@ -1009,20 +1039,14 @@ FocusScope {
 
         Rectangle {
             id: menuPanel
-            width: parent.width * 0.25; height: parent.height
+            width: parent.width * 0.25 * (root.theme ? root.theme.menuScale : 1); height: parent.height
             color: "#181B20"; anchors.left: parent.left; z: 1000
             x: leftBar.isOpen ? width * 0.2 : 0
             Behavior on x { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
-            ProfileBadge { // DECKOS: user picture + name (Settings > Profile)
-                theme: root.theme
-                anchors.left: parent.left; anchors.leftMargin: 40
-                anchors.right: parent.right; anchors.rightMargin: 20
-                y: parent.height * 0.105; height: parent.height * 0.075
-            }
             Column {
                 id: buttonColumn
-                anchors { left: parent.left; top: parent.top; topMargin: parent.height * 0.2 /* DECKOS: was 0.11, room for the profile */ }
+                anchors { left: parent.left; top: parent.top; topMargin: parent.height * 0.11 }
                 spacing: 0
             }
         }
@@ -1032,7 +1056,7 @@ FocusScope {
             FocusScope {
                 id: buttonScope
                 property string title: ""; property int buttonIndex: 0; property string icon: ""
-                width: menuPanel.width; height: Math.min(106, menuPanel.height * 0.085) /* DECKOS: was 106 */
+                width: menuPanel.width; height: Math.min(106, menuPanel.height * 0.085) * (root.theme ? Math.min(1, root.theme.menuScale * 1.05) : 1) /* DECKOS: was 106 */
                 property bool  isFocused: leftBar.isOpen && leftBar.currentIndex === buttonIndex // DECKOS: the selected button, not Qt focus (which can drift)
                 property color bgColor:   "transparent"
                 property color textColor: "#AAA"
@@ -1114,16 +1138,16 @@ FocusScope {
         id: enterAnim
         ScriptAction { script: { animatedContent.opacity = 0; animatedContent.scale = 0.95 } }
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 1;   duration: 225; easing.type: Easing.OutQuad }
-            NumberAnimation { target: animatedContent; property: "scale";   to: 1.0; duration: 225; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 1;   duration: 150; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "scale";   to: 1.0; duration: 150; easing.type: Easing.OutQuad }
         }
     }
 
     SequentialAnimation {
         id: exitAnim
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 0;    duration: 225; easing.type: Easing.InQuad }
-            NumberAnimation { target: animatedContent; property: "scale";   to: 0.95; duration: 225; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 0;    duration: 90; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "scale";   to: 0.95; duration: 90; easing.type: Easing.InQuad }
         }
         ScriptAction { script: theme.finalizeNavigation(nextPageIndex) }
     }

@@ -87,6 +87,15 @@ public:
     Q_INVOKABLE void updateEmulator(const QString& package);
     /// its web / Play Store page
     Q_INVOKABLE void openPage(const QString& package);
+    /// DECKOS 0.2.4: the native ports of the Store's Recomps tab (Recomps.h): downloaded, installed and
+    /// updated like emulators, under their id ("recomp:...")
+    void setRecomps(const QVariantList& items);
+    /// one entry ("app", a package or a recomp's id) as in `emulators`
+    Q_INVOKABLE QVariantMap state(const QString& id);
+    /// recomps on this device
+    Q_INVOKABLE QStringList installedRecomps() const;
+    /// opens an installed one
+    Q_INVOKABLE void start(const QString& id);
     /// stops a download ("app" or a package)
     Q_INVOKABLE void cancel(const QString& id);
     /// forgets finished and failed downloads, deletes their files
@@ -101,6 +110,12 @@ public:
     static int compareVersions(const QString& a, const QString& b);
 
 signals:
+    /// something about this entry changed ("app", a package, a recomp's id)
+    void stateChanged(const QString& id);
+    /// what is installed was read again
+    void installedChanged();
+    /// check() was called
+    void checkStarted();
     void appChanged();
     void emulatorsChanged();
     void emulatorUpdatesChanged();
@@ -128,6 +143,13 @@ private:
         // newest release
         QString latest, downloadUrl, notes;
         qint64 published = 0, size = 0;
+        // DECKOS: a native port: its release tag, version code and the signature its APK must have
+        bool recomp = false;
+        QString tag, sig;
+        qint64 versionCode = 0, installedCode = 0;
+        int minSdk = 0;
+        // the installer was opened then (ms): a newer "last updated" means it went through
+        qint64 installStarted = 0;
         // download / install
         QString state, error, file;
         qreal progress = 0;
@@ -144,6 +166,11 @@ private:
     QHash<QString, QPointer<QNetworkReply>> m_active; // id -> running download
     QHash<QString, QFile*> m_files;
     QHash<QString, int> m_notified;             // id -> last notification percent
+    // DECKOS: the release DeckOS installed (or found to be the installed one) and when. Projects whose tag
+    // isn't the app's own version ("v1.2-rc3" / "1.2.0", "nightly") looked outdated for good.
+    struct Have { QString latest; qint64 installedAt; };
+    QHash<QString, Have> m_have;
+    QTimer* const m_install_timer;              // while an installer is open
     int m_pending = 0;
     qint64 m_last_check = 0;
     QString m_error;
@@ -155,6 +182,14 @@ private:
     void loadState();
     void saveState();
     void refreshInstalled();
+    void applyInstalled(const QVariantMap& infos);
+    bool outdated(const Entry& e) const;
+    void checkInstalling();
+    void finishInstall(Entry& e, bool was_there);
+    void removeFile(Entry& e);
+    /// deletes downloaded installers no entry needs any more
+    void cleanDownloads(bool all);
+    void resolveRecomp(const QString& id);
     Entry* entry(const QString& id);
     QVariantMap toMap(const Entry& e) const;
 

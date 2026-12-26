@@ -38,22 +38,18 @@ FocusScope {
     signal gameSelected(var newGame)
     signal loginRequested()   // DECKOS: "Log in to RetroAchievements" button (the game page opens the sign-in page)
 
-    readonly property bool gridActiveFocus: {
-        if (typeof _earnedListView !== "undefined" && _earnedListView.activeFocus) return true
-            if (typeof _lockedListView !== "undefined" && _lockedListView.activeFocus) return true
-            if (typeof _achList !== "undefined" && _achList.activeFocus) return true
-                return false
-    }
+    readonly property bool gridActiveFocus: _achList.activeFocus || steamView.hasFocus
     readonly property bool hasGrid: true
     readonly property var currentGame: null
 
-    // DECKOS: "list" (one row per achievement, like Steam's achievements page) or "grid" (BigScreenFE's
-    // badge strips). Y or the icons switch; remembered for every game.
-    property string viewMode: api.memory.has("achievementsView") ? api.memory.get("achievementsView") : "list"
-    onViewModeChanged: api.memory.set("achievementsView", viewMode)
+    // DECKOS: "steam" (SteamAchievements.qml, Steam's own achievements page) or "list" (one row per
+    // achievement). Y switches; remembered for every game.
+    property string viewMode: api.memory.has("achievementsLook") ? api.memory.get("achievementsLook") : "steam"
+    onViewModeChanged: api.memory.set("achievementsLook", viewMode)
+    readonly property bool _steamReady: viewMode === "steam" && !_searching && !_loading && _errorMsg === "" && _achievements.length > 0
     function toggleView() {
         var hadFocus = gridActiveFocus
-        viewMode = viewMode === "list" ? "grid" : "list"
+        viewMode = viewMode === "list" ? "steam" : "list"
         if (hadFocus) Qt.callLater(gridFocusAtZero)
     }
     function earnedText(s) {
@@ -70,13 +66,7 @@ FocusScope {
             }
             return
         }
-        if (_earnedList.length > 0) {
-            root._activeSection = "earned"
-            _earnedListView.forceActiveFocus()
-        } else if (_lockedList.length > 0) {
-            root._activeSection = "locked"
-            _lockedListView.forceActiveFocus()
-        }
+        if (_steamReady) steamView.enter()
     }
 
     property string _apiKey: api.memory.has("ra_api_key") ? api.memory.get("ra_api_key") : ""
@@ -531,6 +521,7 @@ FocusScope {
         target: (typeof deckos !== "undefined" && deckos) ? deckos.goldberg : null
         function onInstallsChanged() { if (root._source === "goldberg" && root.visible) root.load() }
         function onGameChanged(g) { if (root._source === "goldberg" && g === root.game) root.load() }
+        function onRatesReady() { if (root._source === "goldberg" && !steamView.hasFocus) root.load() }
     }
     Connections {
         target: (typeof deckos !== "undefined" && deckos) ? deckos.trophies : null
@@ -865,8 +856,8 @@ FocusScope {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root._errorMsg
-                    font.pixelSize: vpx(12); font.family: global.fonts.sans
-                    color: _textDim
+                    font.pixelSize: vpx(15); font.family: global.fonts.sans
+                    color: _textMuted
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     width: parent.width * 0.85
@@ -875,13 +866,13 @@ FocusScope {
 
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: vpx(90); height: vpx(28)
+                    width: vpx(130); height: vpx(38)
                     visible: root._hasCredentials || root._source !== "ra" // DECKOS: local achievements need no login
                     readonly property bool _foc: activeFocus
                     focus: true
 
                     Rectangle {
-                        anchors.fill: parent; radius: vpx(14)
+                        anchors.fill: parent; radius: vpx(2)
                         color: parent._foc ? _buttonFocusBg : _buttonBg
                         border.color: parent._foc ? _buttonFocusBg : _buttonBorder
                         border.width: vpx(1)
@@ -890,7 +881,7 @@ FocusScope {
                     }
                     Text {
                         anchors.centerIn: parent; text: "Retry"
-                        font.pixelSize: vpx(11); font.family: global.fonts.sans; font.bold: true
+                        font.pixelSize: vpx(14); font.family: global.fonts.sans; font.bold: true
                         color: parent._foc ? _buttonFocusText : _textSecondary
                         Behavior on color { ColorAnimation { duration: 150 } }
                     }
@@ -912,13 +903,13 @@ FocusScope {
                 // DECKOS: without credentials, offer the login instead of a dead end
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: vpx(250); height: vpx(28)
+                    width: vpx(300); height: vpx(38)
                     visible: !root._hasCredentials && root._source === "ra"
                     readonly property bool _foc: activeFocus
                     focus: !root._hasCredentials && root._source === "ra"
 
                     Rectangle {
-                        anchors.fill: parent; radius: vpx(14)
+                        anchors.fill: parent; radius: vpx(2)
                         color: parent._foc ? _buttonFocusBg : _buttonBg
                         border.color: parent._foc ? _buttonFocusBg : _buttonBorder
                         border.width: vpx(1)
@@ -926,7 +917,7 @@ FocusScope {
                     }
                     Text {
                         anchors.centerIn: parent; text: "Log in to RetroAchievements"
-                        font.pixelSize: vpx(11); font.family: global.fonts.sans; font.bold: true
+                        font.pixelSize: vpx(14); font.family: global.fonts.sans; font.bold: true
                         color: parent._foc ? _buttonFocusText : _textSecondary
                     }
                     Keys.onUpPressed: { event.accepted = true; root.tabFocusRequested() }
@@ -969,12 +960,28 @@ FocusScope {
         }
     }
 
-    // DECKOS: list / grid switch (Y), like the ACTIVITY tab's
+    SteamAchievements {
+        id: steamView
+        anchors.fill: parent
+        visible: root._steamReady
+        earned: root._earnedList
+        locked: root._lockedList
+        total: root._raNumAch
+        points: root._raPoints
+        players: root._raPlayers
+        origin: root._raConsole
+        note: root._hashNote !== "" ? root._hashNote : root._matchMethod === "hash" ? "✓ ROM verified" : root._matchMethod === "title" ? "Matched by title" : ""
+        noteGood: root._hashNote === "" && root._matchMethod === "hash"
+        onLeave: root.tabFocusRequested()
+        Keys.onPressed: if (!event.isAutoRepeat && api.keys.isFilters(event)) { event.accepted = true; root.toggleView() }
+    }
+
+    // DECKOS: Steam / list switch (Y), like the ACTIVITY tab's
     Row {
         anchors { top: parent.top; right: parent.right }
         spacing: vpx(8)
         z: 2
-        visible: _errorMsg === "" && !_searching && !_loading && _raNumAch > 0
+        visible: _errorMsg === "" && !_searching && !_loading && _raNumAch > 0 && !root._steamReady
         Rectangle {
             width: vpx(24); height: vpx(24); radius: vpx(12)
             color: "white"
@@ -982,7 +989,7 @@ FocusScope {
             Text { anchors.centerIn: parent; text: "Y"; color: "#0e141b"; font.pixelSize: vpx(14); font.bold: true; font.family: global.fonts.sans }
         }
         Repeater {
-            model: [["list", "List"], ["grid", "Grid"]]
+            model: [["steam", "Steam"], ["list", "List"]]
             Rectangle {
                 width: _viewLabel.implicitWidth + vpx(22)
                 height: vpx(26)
@@ -1008,7 +1015,7 @@ FocusScope {
     Column {
         anchors { top: parent.top; left: parent.left; right: parent.right }
         spacing: vpx(12)
-        visible: _errorMsg === ""
+        visible: _errorMsg === "" && !root._steamReady
 
         Column {
             id: _headerCol
@@ -1196,213 +1203,6 @@ FocusScope {
             }
         }
 
-        Column {
-            width: parent.width
-            spacing: vpx(6)
-            visible: root._earnedList.length > 0 && root.viewMode === "grid"
-
-            Item {
-                x: -vpx(8)
-                width: parent.width + vpx(16)
-                height: vpx(158)
-                clip: true
-
-                Flickable {
-                    id: _earnedListView
-                    x: vpx(8)
-                    width: parent.width - vpx(16)
-                    height: vpx(140)
-                    y: vpx(10)
-                    contentWidth: _earnedRow.width + vpx(10)
-                    interactive: false
-                    clip: false
-
-                    focus: root._earnedList.length > 0 && root.viewMode === "grid"
-
-                    Keys.onLeftPressed: {
-                        event.accepted = true
-                        if (root._earnedIdx > 0) {
-                            root._earnedIdx--
-                            var leftEdge = vpx(10) + root._earnedIdx * (vpx(100) + vpx(6))
-                            _earnedListView.contentX = Math.min(_earnedListView.contentX, Math.max(0, leftEdge))
-                        }
-                    }
-                    Keys.onRightPressed: {
-                        event.accepted = true
-                        if (root._earnedIdx < root._earnedList.length - 1) {
-                            root._earnedIdx++
-                            var rightEdge = vpx(10) + root._earnedIdx * (vpx(100) + vpx(6)) + vpx(640)
-                            _earnedListView.contentX = Math.max(_earnedListView.contentX, Math.max(0, rightEdge - _earnedListView.width))
-                        }
-                    }
-                    Keys.onUpPressed: {
-                        event.accepted = true
-                        root.tabFocusRequested()
-                    }
-                    Keys.onDownPressed: {
-                        event.accepted = true
-                        if (root._lockedList.length > 0) {
-                            root._activeSection = "locked"
-                            _lockedListView.forceActiveFocus()
-                        }
-                    }
-                    Keys.onPressed: {
-                        if (!event.isAutoRepeat && api.keys.isCancel(event)) {
-                            event.accepted = true; root.tabFocusRequested()
-                        } else if (!event.isAutoRepeat && (api.keys.isFilters(event) || event.key === Qt.Key_Y)) {
-                            event.accepted = true; root.toggleView() // DECKOS
-                        }
-                    }
-                    onActiveFocusChanged: {
-                        if (activeFocus) root._activeSection = "earned"
-                    }
-
-                    Row {
-                        id: _earnedRow
-                        x: vpx(10)
-                        spacing: vpx(6)
-
-                        Repeater {
-                            model: root._earnedList.length
-                            delegate: Item {
-                                id: _eItem
-                                readonly property bool _sel: index === root._earnedIdx && root._activeSection === "earned"
-                                readonly property var _a: root._earnedList[index] || {}
-
-                                width: _sel ? vpx(640) : vpx(100)
-                                height: vpx(100)
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: vpx(0)
-                                    color: _eItem._sel ? _bgHighlight : "transparent"
-                                    Behavior on color { ColorAnimation { duration: 150 } }
-                                }
-
-                                Rectangle {
-                                    id: selectionRect
-                                    anchors.fill: parent
-                                    property real borderExtra: 0
-                                    anchors.margins: vpx(-3.5) - borderExtra
-                                    border.width: vpx(1.5) + borderExtra
-                                    color: "transparent"
-                                    border.color: _textPrimary
-                                    radius: vpx(0)
-                                    opacity: 0
-                                    SequentialAnimation on opacity {
-                                        running: _eItem._sel && _earnedListView.activeFocus; loops: Animation.Infinite
-                                        NumberAnimation { to: 0.8; duration: 600; easing.type: Easing.InOutQuad }
-                                        NumberAnimation { to: 0.3; duration: 600; easing.type: Easing.InOutQuad }
-                                        onStopped: selectionRect.opacity = 0
-                                    }
-                                    SequentialAnimation on borderExtra {
-                                        id: borderPulseEarned; running: false
-                                        NumberAnimation { to: vpx(3.5); duration: 150; easing.type: Easing.OutQuad }
-                                        NumberAnimation { to: 0; duration: 250; easing.type: Easing.InQuad }
-                                    }
-                                }
-                                on_SelChanged: { if (_eItem._sel && _earnedListView.activeFocus) borderPulseEarned.restart() }
-
-                                Row {
-                                    anchors {
-                                        fill: parent
-                                        leftMargin: vpx(10); rightMargin: vpx(10)
-                                        topMargin: vpx(10); bottomMargin: vpx(10)
-                                    }
-                                    spacing: vpx(12)
-                                    visible: _eItem._sel
-                                    clip: true
-
-                                    Image {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: vpx(75); height: vpx(75)
-                                        source: _eItem._a.badgeUrl || ""
-                                        fillMode: Image.PreserveAspectFit
-                                        asynchronous: true;
-                                        Rectangle {
-                                            anchors.fill: parent; radius: vpx(0)
-                                            color: _bgCard
-                                            visible: parent.status !== Image.Ready
-                                            Behavior on color { ColorAnimation { duration: 300 } }
-                                        }
-                                    }
-
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        spacing: vpx(4)
-                                        width: parent.width - vpx(76)
-
-                                        Text {
-                                            text: _eItem._a.title || ""
-                                            font.pixelSize: vpx(16); font.bold: true
-                                            font.family: global.fonts.sans; color: _textPrimary
-                                            elide: Text.ElideRight; width: parent.width
-                                            Behavior on color { ColorAnimation { duration: 300 } }
-                                        }
-                                        Text {
-                                            text: _eItem._a.description || ""
-                                            font.pixelSize: vpx(13); font.family: global.fonts.sans
-                                            color: _textMuted
-                                            elide: Text.ElideRight; width: parent.width
-                                            Behavior on color { ColorAnimation { duration: 300 } }
-                                        }
-                                        Row {
-                                            spacing: vpx(10)
-                                            Text {
-                                                visible: (_eItem._a.points || 0) > 0
-                                                text: {
-                                                    var p = _eItem._a.points || 0
-                                                    var tr = _eItem._a.trueRatio || 0
-                                                    return tr > p ? p + " (" + tr + ") pts" : p + " pts"
-                                                }
-                                                font.pixelSize: vpx(13); font.family: global.fonts.sans
-                                                color: _progressFull
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                Behavior on color { ColorAnimation { duration: 300 } }
-                                            }
-                                            Text {
-                                                visible: (_eItem._a.numAwarded || 0) > 0 && root._raPlayers > 0
-                                                text: {
-                                                    var pct = Math.round((_eItem._a.numAwarded || 0) / root._raPlayers * 100)
-                                                    return pct + "% unlock rate"
-                                                }
-                                                font.pixelSize: vpx(13); font.family: global.fonts.sans
-                                                color: _textSecondary
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                Behavior on color { ColorAnimation { duration: 300 } }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Image {
-                                    anchors.fill: parent
-                                    source: _eItem._a.badgeUrl || ""
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true;
-                                    visible: !_eItem._sel
-                                    Rectangle {
-                                        anchors.fill: parent; radius: vpx(0)
-                                        color: _bgCard
-                                        visible: parent.status !== Image.Ready
-                                        Behavior on color { ColorAnimation { duration: 300 } }
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        root._earnedIdx = index
-                                        root._activeSection = "earned"
-                                        _earnedListView.forceActiveFocus()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         Item {
             width: parent.width
@@ -1509,204 +1309,5 @@ FocusScope {
             }
         }
 
-        Column {
-            width: parent.width
-            spacing: vpx(6)
-            visible: root._lockedList.length > 0 && root.viewMode === "grid"
-
-            Text {
-                text: "LOCKED ACHIEVEMENTS"
-                font.pixelSize: vpx(18); font.bold: true; font.letterSpacing: vpx(1.5)
-                font.family: global.fonts.sans; color: _textMuted
-                Behavior on color { ColorAnimation { duration: 300 } }
-            }
-
-            Item {
-                x: -vpx(8)
-                width: parent.width + vpx(16)
-                height: vpx(158)
-                clip: true
-
-                Flickable {
-                    id: _lockedListView
-                    x: vpx(8)
-                    width: parent.width - vpx(16)
-                    height: vpx(140)
-                    y: vpx(10)
-                    contentWidth: _lockedRow.width + vpx(10)
-                    interactive: false
-                    clip: false
-
-                    focus: root._earnedList.length === 0 && root.viewMode === "grid"
-
-                    Keys.onLeftPressed: {
-                        event.accepted = true
-                        if (root._lockedIdx > 0) {
-                            root._lockedIdx--
-                            var leftEdge = vpx(10) + root._lockedIdx * (vpx(100) + vpx(6))
-                            _lockedListView.contentX = Math.min(_lockedListView.contentX, Math.max(0, leftEdge))
-                        }
-                    }
-                    Keys.onRightPressed: {
-                        event.accepted = true
-                        if (root._lockedIdx < root._lockedList.length - 1) {
-                            root._lockedIdx++
-                            var rightEdge = vpx(10) + root._lockedIdx * (vpx(100) + vpx(6)) + vpx(640)
-                            _lockedListView.contentX = Math.max(_lockedListView.contentX, Math.max(0, rightEdge - _lockedListView.width))
-                        }
-                    }
-                    Keys.onUpPressed: {
-                        event.accepted = true
-                        if (root._earnedList.length > 0) {
-                            root._activeSection = "earned"
-                            _earnedListView.forceActiveFocus()
-                        } else {
-                            root.tabFocusRequested()
-                        }
-                    }
-                    Keys.onDownPressed: { event.accepted = true }
-                    Keys.onPressed: {
-                        if (!event.isAutoRepeat && api.keys.isCancel(event)) {
-                            event.accepted = true; root.tabFocusRequested()
-                        } else if (!event.isAutoRepeat && (api.keys.isFilters(event) || event.key === Qt.Key_Y)) {
-                            event.accepted = true; root.toggleView() // DECKOS
-                        }
-                    }
-                    onActiveFocusChanged: {
-                        if (activeFocus) root._activeSection = "locked"
-                    }
-
-                    Row {
-                        id: _lockedRow
-                        x: vpx(10)
-                        spacing: vpx(6)
-
-                        Repeater {
-                            model: root._lockedList.length
-
-                            delegate: Item {
-                                id: _lItem
-                                readonly property bool _sel: index === root._lockedIdx && (root._earnedList.length === 0 || root._activeSection === "locked")
-                                readonly property var _a: root._lockedList[index] || {}
-
-                                width: _sel ? vpx(640) : vpx(100)
-                                height: vpx(100)
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: vpx(0)
-                                    color: _lItem._sel ? _bgHighlight : "transparent"
-                                    Behavior on color { ColorAnimation { duration: 150 } }
-                                }
-
-                                Rectangle {
-                                    id: selectionRect2
-                                    anchors.fill: parent
-                                    property real borderExtra: 0
-                                    anchors.margins: vpx(-3.5) - borderExtra
-                                    border.width: vpx(1.5) + borderExtra
-                                    color: "transparent"
-                                    border.color: _textPrimary
-                                    radius: vpx(0)
-                                    opacity: 0
-                                    SequentialAnimation on opacity {
-                                        running: _lItem._sel && _lockedListView.activeFocus; loops: Animation.Infinite
-                                        NumberAnimation { to: 0.8; duration: 600; easing.type: Easing.InOutQuad }
-                                        NumberAnimation { to: 0.3; duration: 600; easing.type: Easing.InOutQuad }
-                                        onStopped: selectionRect2.opacity = 0
-                                    }
-                                    SequentialAnimation on borderExtra {
-                                        id: borderPulseLocked; running: false
-                                        NumberAnimation { to: vpx(3.5); duration: 150; easing.type: Easing.OutQuad }
-                                        NumberAnimation { to: 0; duration: 250; easing.type: Easing.InQuad }
-                                    }
-                                }
-                                on_SelChanged: { if (_lItem._sel && _lockedListView.activeFocus) borderPulseLocked.restart() }
-
-                                Row {
-                                    anchors {
-                                        fill: parent
-                                        leftMargin: vpx(10); rightMargin: vpx(10)
-                                        topMargin: vpx(8); bottomMargin: vpx(8)
-                                    }
-                                    spacing: vpx(12)
-                                    visible: _lItem._sel
-                                    clip: true
-
-                                    Image {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: vpx(75); height: vpx(75)
-                                        source: _lItem._a.badgeLocked || ""
-                                        fillMode: Image.PreserveAspectFit
-                                        asynchronous: true;
-                                        layer.enabled: true
-                                        layer.effect: Desaturate { desaturation: 0.85 }
-                                        Rectangle {
-                                            anchors.fill: parent; radius: vpx(0)
-                                            color: _bgCard
-                                            visible: parent.status !== Image.Ready
-                                            Behavior on color { ColorAnimation { duration: 300 } }
-                                        }
-                                    }
-
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        spacing: vpx(4)
-                                        width: parent.width - vpx(64)
-
-                                        Text {
-                                            text: _lItem._a.title || ""
-                                            font.pixelSize: vpx(16); font.bold: true
-                                            font.family: global.fonts.sans; color: _textPrimary
-                                            elide: Text.ElideRight; width: parent.width
-                                            Behavior on color { ColorAnimation { duration: 300 } }
-                                        }
-                                        Text {
-                                            text: _lItem._a.description || ""
-                                            font.pixelSize: vpx(13); font.family: global.fonts.sans
-                                            color: _textMuted
-                                            elide: Text.ElideRight; width: parent.width
-                                            Behavior on color { ColorAnimation { duration: 300 } }
-                                        }
-                                        Text {
-                                            visible: (_lItem._a.points || 0) > 0
-                                            text: (_lItem._a.points || 0) + " pts"
-                                            font.pixelSize: vpx(13); font.family: global.fonts.sans
-                                            color: _textDim
-                                            Behavior on color { ColorAnimation { duration: 300 } }
-                                        }
-                                    }
-                                }
-
-                                Image {
-                                    anchors.fill: parent
-                                    source: _lItem._a.badgeLocked || ""
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true;
-                                    visible: !_lItem._sel
-                                    layer.enabled: true
-                                    layer.effect: Desaturate { desaturation: 0.85 }
-                                    Rectangle {
-                                        anchors.fill: parent; radius: vpx(0)
-                                        color: _bgCard
-                                        visible: parent.status !== Image.Ready
-                                        Behavior on color { ColorAnimation { duration: 300 } }
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        root._lockedIdx = index
-                                        root._activeSection = "locked"
-                                        _lockedListView.forceActiveFocus()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

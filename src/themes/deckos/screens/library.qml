@@ -606,9 +606,12 @@ function toggleSortMenu() {
         return page.gridView ? page.gridView : (page.gridCollections || null)
     }
 
+    // the app list behind OTHER's number, read once the page has settled
+    Timer { interval: 2500; running: true; onTriggered: if (typeof deckos !== "undefined" && deckos) deckos.storage.loadApps() }
+    property bool otherMenuOpen: false // OTHER's own menu
     function overlayOpen() {
         return leftBar.isOpen || optionsMenuVisible || sortMenuVisible || closeMenuVisible || collectionPicker.visible
-            || collectionMenu.visible || collectionIconPage.visible
+            || collectionMenu.visible || collectionIconPage.visible || otherMenuOpen
     }
 
     // DECKOS: in the grid zone, the grid on screen gets the keys (after a tab switch, a grid that loaded
@@ -993,7 +996,7 @@ function toggleSortMenu() {
         if (index === 0) count = api.allGames.count;
         else if (index === 1) count = favoritesModel.count;
         else if (index === 2) count = api.collections.count;
-        else if (index === 3) count = api.allGames.count;
+        else if (index === 3) count = (typeof deckos !== "undefined" && deckos) ? deckos.storage.apps.length : 0; // DECKOS
         
         // Формируем строку: Название + пробел + число
         return modelData.name + "      " + "<font color='#808080'>" + count + "</font>";
@@ -1906,25 +1909,11 @@ function toggleSortMenu() {
 
         Component {
             id: pageOther
-            FocusScope {
+            OtherApps { // DECKOS: the installed apps as a list (was a second All games grid)
                 width: parent.width
                 height: parent.height
-                property var gridView: gridLoader.item ? gridLoader.item.gridView : null
-
-                Loader {
-                    id: gridLoader
-                    anchors.fill: parent
-                    asynchronous: api.memory.has("asyncLoading") ? api.memory.get("asyncLoading") : false
-                    sourceComponent: gameGridComponent
-                    onLoaded: {
-                        item.model = sortedAllGames
-                        Qt.callLater(root.refocusGrid) // DECKOS: loaded late (async loading): the focus, if it was waiting for it
-                        item.gameSelected.connect(function(game) {
-                            theme.currentGame = game;
-                            theme.openPage(8);
-                        })
-                    }
-                }
+                onUp: { sNav.stop(); sNav.play(); root.goToZone(1) }
+                onMenuOpenChanged: root.otherMenuOpen = menuOpen
             }
         }
     }
@@ -1962,7 +1951,8 @@ function toggleSortMenu() {
             Keys.onRightPressed: if (currentIndex < 3) {currentIndex++; sNav.stop(); sNav.play(); }
             Keys.onPressed: 
                 if (event.key === Qt.Key_Return || api.keys.isAccept(event)){
-                    if (root.focusZone === 0 && currentIndex === 0) {
+                    if (root.focusZone === 0 && currentIndex === 3) theme.openPage(15) // DECKOS: the account page
+                    else if (root.focusZone === 0 && currentIndex === 0) {
                         theme.openPage(9) // Открываем Library
                     }
                 }
@@ -2288,6 +2278,7 @@ function toggleSortMenu() {
                 MouseArea { 
                     anchors.fill: parent; 
                     onClicked: if (!root.closeMenuVisible) {
+                        if (theme) theme.openPage(15) // DECKOS: the account page
                         sNav.stop(); sNav.play(); 
                         root.goToZone(0)
                         topButtonsNames.currentIndex = 3
@@ -2326,7 +2317,7 @@ function toggleSortMenu() {
     anchors.fill: parent
     source: bottomAreaSource
     radius: 150          
-    visible: !theme.highContrastBottomBar               // до любого нужного значения
+    visible: theme.glassBars && !theme.highContrastBottomBar               // до любого нужного значения
     samples: 64        // количество сэмплов для качества
     transparentBorder: false
 }
@@ -2335,7 +2326,7 @@ function toggleSortMenu() {
     Rectangle {
         anchors.fill: parent
         color: "black"
-        opacity: theme.highContrastBottomBar ? 1.0 : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : 0.6)
+        opacity: theme.highContrastBottomBar ? 1.0 : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : (theme.glassBars ? 0.6 : 0.86))
  
         Behavior on opacity { NumberAnimation { duration: 150 } }
     }
@@ -2497,6 +2488,8 @@ Item {
     FastBlur {
         anchors.fill: parent
         source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
         radius: 50
         transparentBorder: false
     }
@@ -2533,6 +2526,8 @@ FocusScope {
         FastBlur {
             anchors.fill: parent
             source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
             radius: 50
             transparentBorder: false
         }
@@ -2739,7 +2734,7 @@ FocusScope {
 
         Rectangle {
             id: menuPanel
-            width: parent.width * 0.25
+            width: parent.width * 0.25 * (root.theme ? root.theme.menuScale : 1)
             height: parent.height
             color: "#181B20"
             radius: 0
@@ -2747,22 +2742,16 @@ FocusScope {
             z: 1000
             x: leftBar.isOpen ? width * 0.2: 0
             opacity: leftBar.isOpen ? 1 : 0
-            Behavior on x { NumberAnimation { duration: 800; easing.type: Easing.OutBack } }
+            Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 0 } }
 
-            ProfileBadge { // DECKOS: user picture + name (Settings > Profile)
-                theme: root.theme
-                anchors.left: parent.left; anchors.leftMargin: 40
-                anchors.right: parent.right; anchors.rightMargin: 20
-                y: parent.height * 0.105; height: parent.height * 0.075
-            }
             Column {
                 id: buttonColumn
                 anchors {
                     left: parent.left
                     top: parent.top
                     leftMargin: 0
-                    topMargin: parent.height * 0.2 /* DECKOS: was 0.11, room for the profile */
+                    topMargin: parent.height * 0.11
                 }
                 spacing: 0
             }
@@ -2776,7 +2765,7 @@ FocusScope {
                 property string title: ""
                 property int buttonIndex: 0
                 width: menuPanel.width
-                height: Math.min(106, menuPanel.height * 0.085) /* DECKOS: was 106 */
+                height: Math.min(106, menuPanel.height * 0.085) * (root.theme ? Math.min(1, root.theme.menuScale * 1.05) : 1) /* DECKOS: was 106 */
                 
                 property bool isFocused: leftBar.isOpen && leftBar.currentIndex === buttonIndex // DECKOS: the selected button, not Qt focus (which can drift)
                 
@@ -2962,6 +2951,8 @@ FocusScope {
         FastBlur {
             anchors.fill: parent
             source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
             radius: 50
             transparentBorder: false
         }
@@ -3308,6 +3299,8 @@ Item {
     FastBlur {
         anchors.fill: parent
         source: globalBlurSource
+        visible: root.theme ? root.theme.glassBars : false // DECKOS: dimmed only, unless "Blurred bars" is on
+       
         radius: 50
         transparentBorder: false
     }
@@ -3533,16 +3526,16 @@ Item {
             } 
         }
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 1; duration: 225; easing.type: Easing.OutQuad }
-            NumberAnimation { target: animatedContent; property: "scale"; to: 1.0; duration: 225; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 1; duration: 150; easing.type: Easing.OutQuad }
+            NumberAnimation { target: animatedContent; property: "scale"; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
         }
     }
 
     SequentialAnimation {
         id: exitAnim
         ParallelAnimation {
-            NumberAnimation { target: animatedContent; property: "opacity"; to: 0; duration: 225; easing.type: Easing.InQuad }
-            NumberAnimation { target: animatedContent; property: "scale"; to: 0.95; duration: 225; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "opacity"; to: 0; duration: 90; easing.type: Easing.InQuad }
+            NumberAnimation { target: animatedContent; property: "scale"; to: 0.95; duration: 90; easing.type: Easing.InQuad }
         }
         ScriptAction {
             script: theme.finalizeNavigation(nextPageIndex)

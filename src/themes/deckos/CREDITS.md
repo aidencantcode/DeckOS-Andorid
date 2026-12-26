@@ -16,7 +16,7 @@ Gilroy ExtraBold (commercial font) and a Fontello icon font. None of these may b
 DeckOS changes are marked with `DECKOS:` comments. Before this project could ever be published, everything
 in this folder must be replaced with original or properly licensed work.
 
-Written for DeckOS (no third-party code): `screens/ProfileBadge.qml`, `screens/gamedata/files.qml`, `screens/gamedata/details.qml`,
+Written for DeckOS (no third-party code): `screens/account.qml`, `screens/gamedata/files.qml`, `screens/gamedata/details.qml`,
 `screens/settings/library.qml`, `screens/settings/profile.qml`, `screens/settings/parts/*`, and the rebuilt
 `screens/settings/general.qml` / `screens/settings/system.qml`.
 
@@ -26,6 +26,9 @@ under CC0 (public domain) and supplied by the owner for the performance overlay;
 The performance / fan mode values and the system service protocol in `com/deckos/ingame/DeviceControl.java` and
 `Privileged.java` come from [ClusterTune](https://github.com/AurelioB/ClusterTune) by Aurelio Bernal, MIT License
 (`src/backend/deckos/ClusterTune-LICENSE.txt`). Its underclocking code was part of DeckOS until 0.2.2.
+
+The Store's Recomps tab lists the public catalogue of [RecompLauncher](https://recomplauncher.com); every port is
+downloaded from its own project's GitHub release. Nothing of either is included here.
 
 Outside this folder, `src/frontend/assets/boot.mp4` is the Steam Deck startup animation (Valve), supplied by the
 owner and re-encoded to 1080p; it falls under the same personal-use-only terms as the Deck sounds above.
