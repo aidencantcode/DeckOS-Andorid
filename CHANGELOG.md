@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.7 — 2026-12-26
 - **Opening Settings › Storage no longer freezes the interface.** App icons load in the background (everywhere in DeckOS), PC game folders aren't searched on the way in, and only the rows on screen are made. The last result shows at once, and measuring again starts after the page is open, at most every 2 minutes (A on a drive measures right away).
 - **Opening a game is smooth.** The page comes up at once and its pictures fade in:
   - The hero and logo are read in the background at the size they are shown. Each was decoded twice at full size while everything stood still.
