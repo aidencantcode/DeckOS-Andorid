@@ -207,11 +207,22 @@ void Community::resolve(QObject* game_obj, std::function<void(quint32, QString)>
     }
     // a Steam game says which one it is
     if (m_goldberg->isSteamGame(game)) {
-        const quint32 appid = m_goldberg->gameInfo(game).value(QStringLiteral("appid")).toUInt();
-        if (appid) {
-            then(appid, game->title());
-            return;
-        }
+        const QPointer<model::Game> guard(game);
+        m_goldberg->appIdOf(game, [this, guard, then](quint32 appid) {
+            if (guard && appid) then(appid, guard->title());
+            else resolveByTitle(guard.data(), then);
+        });
+        return;
+    }
+    resolveByTitle(game, then);
+}
+
+void Community::resolveByTitle(QObject* game_obj, std::function<void(quint32, QString)> then)
+{
+    auto* game = qobject_cast<model::Game*>(game_obj);
+    if (!game) {
+        then(0, QString());
+        return;
     }
     const QString ids_path = dir() + QStringLiteral("/ids.json");
     if (!m_ids_loaded) {

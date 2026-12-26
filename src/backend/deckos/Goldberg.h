@@ -23,8 +23,10 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QPair>
 #include <QPointer>
 #include <QSet>
 #include <QStringList>
@@ -149,9 +151,10 @@ public:
     Q_INVOKABLE void setSteamKey(const QString& key);
     /// STEAM_WEB_API_KEY (or STEAM_API_KEY) from the DeckOS folder's keys.txt: { found, path, error }
     Q_INVOKABLE QVariantMap importSteamKey();
-    /// For the Achievements tab: { found, linked, title, total, earned, note, list: [{ id, title,
-    /// description, badgeUrl, badgeLocked, earned, dateEarned, hidden, points }] }
-    Q_INVOKABLE QVariantMap achievements(QObject* game);
+    /// For the Achievements tab: achievementsLoaded follows with { found, linked, title, total, earned, note,
+    /// list: [{ id, title, description, badgeUrl, badgeLocked, earned, dateEarned, hidden, points }] }.
+    /// The game's folder is read in the background (opening a game's page waited for it)
+    Q_INVOKABLE void loadAchievements(QObject* game);
     /// Steam store search for the game's app id: [{ id, name }] (async: appIdsFound)
     Q_INVOKABLE void findAppId(QObject* game);
 
@@ -168,6 +171,8 @@ public:
     void setGamesFolder(const QString&);
     QVariantList installs() const;
 
+    /// the game's Steam app id (0: none found), looked for in its folder in the background
+    void appIdOf(QObject* game, std::function<void(quint32)> then);
     /// for InGame: the running game's unlock files and list, for the in-game popup ({} = none)
     QVariantMap sessionInfo(QObject* game);
     /// DECKOS: the Steam / Windows game's own folder (where its .exe is), linked or found by name; "" if none
@@ -184,6 +189,8 @@ signals:
     void installsChanged();
     /// the percentages of players arrived for a list achievements() already gave out
     void ratesReady();
+    /// loadAchievements() is done (the answer to an older call isn't sent)
+    void achievementsLoaded(QObject* game, const QVariantMap& data);
     /// a game's GoldBerg state changed (installed, removed, folder set...)
     void gameChanged(QObject* game);
     /// an install / removal finished: ok, a sentence for the user
@@ -213,6 +220,9 @@ private:
     bool m_notify = true;
     QString m_default_variant;
     QString m_games_folder;
+    QVector<QPair<QString, QString>> m_subs; // autoLink: the folders in it (normalized name, path)...
+    QString m_subs_of;                       // ...of this folder...
+    QElapsedTimer m_subs_age;                // ...read then
     bool m_busy = false;
     QString m_status;
     qreal m_progress = -1;
@@ -226,6 +236,9 @@ private:
     /// name, else a folder in the Steam games folder with its name or the one its Winlator shortcut
     /// (.desktop) starts. True if the game has a folder now.
     bool autoLink(model::Game& game);
+    QVariantMap achievementsAnswer(const QString& title, const QString& folder, quint32 appid, bool installed,
+                                   const QVector<goldberg::Achievement>& list);
+    int m_achievements_round = 0; // loadAchievements: only the last call answers
     void setBusy(bool busy, const QString& status, qreal progress = -1);
     QString folderFor(const model::Game&, quint32* appid, QString* appid_source) const;
     static QString buildDir(const QString& variant);

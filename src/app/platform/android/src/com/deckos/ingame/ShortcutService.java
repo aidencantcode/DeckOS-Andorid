@@ -3,7 +3,8 @@
 // Overlay tab: Select+Start, Select+R1 or L3+R3, in either order). An accessibility service is the only
 // way for an app to see controller buttons while another app is in front. It only filters key events: it
 // reads no screen content and keeps nothing. The first button of the combo still reaches the game; only
-// the second one (which completes the combo) is swallowed. Nothing happens while DeckOS itself is in front. It also hears
+// the second one (which completes the combo) is swallowed. In DeckOS itself the shortcut opens the menu as
+// well (FrontendKeys hears it there when this service is off). It also hears
 // which app comes to the front (its package name, from window changes) so play time counts only while
 // the game is in front. Any button
 // also skips the launch cover (LaunchCover) once the game is starting underneath.
@@ -91,12 +92,13 @@ public class ShortcutService extends AccessibilityService {
         }
         if (e.getAction() != KeyEvent.ACTION_DOWN)
             return false;
-        if (LaunchCover.showing())
+        final boolean cover = LaunchCover.showing();
+        if (cover)
             LaunchCover.skip(); // a button while the game loads under the launch cover: show the game
         int combo = Session.app() != null ? Session.shortcut() : 0;
         // either order: pressed together, Start often lands a few ms before Select, and the combo was
         // missed (it took two or three tries). The first of the two still reaches the game.
-        if (e.getRepeatCount() == 0 && combo > 0 && combo < COMBOS.length && !Session.frontendInFront
+        if (e.getRepeatCount() == 0 && combo > 0 && combo < COMBOS.length && !(cover && Session.frontendInFront)
             && ((k == COMBOS[combo][1] && isHeld(COMBOS[combo][0], e))
                 || (k == COMBOS[combo][0] && isHeld(COMBOS[combo][1], e)))) {
             swallowUp = k;
@@ -151,12 +153,22 @@ public class ShortcutService extends AccessibilityService {
                                   e.getAxisValue(z ? android.view.MotionEvent.AXIS_RZ : android.view.MotionEvent.AXIS_RY));
     }
 
+    /// the button that completes the shortcut together with this one; 0 if it isn't one of its two
+    static int otherButton(int combo, int button) {
+        if (combo <= 0 || combo >= COMBOS.length) return 0;
+        return button == COMBOS[combo][0] ? COMBOS[combo][1] : button == COMBOS[combo][1] ? COMBOS[combo][0] : 0;
+    }
+
     private boolean isHeld(int button, KeyEvent now) {
         Long since = held.get(button);
         return since != null && now.getEventTime() - since < HELD_MAX_MS;
     }
 
     private void open() {
+        if (Session.frontendInFront) {
+            Session.toggleQuickAccessInDeckOS();
+            return;
+        }
         if (QuickAccessOverlay.showing()) {
             QuickAccessOverlay.hide();
             return;

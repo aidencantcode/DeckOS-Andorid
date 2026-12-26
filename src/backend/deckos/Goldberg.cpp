@@ -978,18 +978,19 @@ bool Goldberg::isSteamGame(QObject* game_obj) const
     return types.contains(QFileInfo(first_file(*game)).suffix().toLower());
 }
 
-QString Goldberg::folderFor(const model::Game& game, quint32* appid, QString* appid_source) const
+namespace {
+/// a game's app id: the one set by hand, else from its folder (looks all through it: slow for a big game),
+/// else from its own file. Only reads files, so it can run on any thread
+quint32 look_up_appid(quint32 set_by_hand, const QString& folder, const QString& file, QString* appid_source)
 {
-    const GameEntry entry = m_games.value(keyOf(game));
-    quint32 id = entry.appid;
+    quint32 id = set_by_hand;
     QString source = id ? QStringLiteral("you") : QString();
-    if (!id && !entry.folder.isEmpty()) {
-        id = goldberg::find_appid(entry.folder);
+    if (!id && !folder.isEmpty()) {
+        id = goldberg::find_appid(folder);
         if (id) source = QStringLiteral("steam_appid.txt");
     }
     if (!id) {
         // a .steam file holds it (GameHub / GameNative / DroidDeck shortcuts)
-        const QString file = first_file(game);
         if (QFileInfo(file).suffix().toLower() == QLatin1String("steam")) {
             static const QRegularExpression number(QStringLiteral("(\\d{2,})"));
             QRegularExpressionMatch m = number.match(QString::fromUtf8(read_all(file, 4096)));
@@ -1001,9 +1002,40 @@ QString Goldberg::folderFor(const model::Game& game, quint32* appid, QString* ap
             }
         }
     }
-    if (appid) *appid = id;
     if (appid_source) *appid_source = source;
+    return id;
+}
+} // namespace
+
+QString Goldberg::folderFor(const model::Game& game, quint32* appid, QString* appid_source) const
+{
+    const GameEntry entry = m_games.value(keyOf(game));
+    const quint32 id = look_up_appid(entry.appid, entry.folder, first_file(game), appid_source);
+    if (appid) *appid = id;
     return entry.folder;
+}
+
+void Goldberg::appIdOf(QObject* game_obj, std::function<void(quint32)> then)
+{
+    auto* game = qobject_cast<model::Game*>(game_obj);
+    if (!game) {
+        then(0);
+        return;
+    }
+    autoLink(*game);
+    const GameEntry entry = m_games.value(keyOf(*game));
+    if (entry.appid) {
+        then(entry.appid);
+        return;
+    }
+    const QString folder = entry.folder, file = first_file(*game);
+    auto* watcher = new QFutureWatcher<quint32>(this);
+    connect(watcher, &QFutureWatcher<quint32>::finished, this, [watcher, then]() {
+        const quint32 id = watcher->result();
+        watcher->deleteLater();
+        then(id);
+    });
+    watcher->setFuture(QtConcurrent::run([folder, file]() { return look_up_appid(0, folder, file, nullptr); }));
 }
 
 QString Goldberg::gameFolder(QObject* game_obj)
@@ -1012,7 +1044,8 @@ QString Goldberg::gameFolder(QObject* game_obj)
     if (!game || !isSteamGame(game))
         return QString();
     autoLink(*game);
-    const QString folder = folderFor(*game, nullptr, nullptr);
+    // (not folderFor: that looks through the whole folder for an app id, which nobody asked for here)
+    const QString folder = m_games.value(keyOf(*game)).folder;
     return QFileInfo(folder).isDir() ? QDir::cleanPath(folder) : QString();
 }
 
@@ -1112,8 +1145,16 @@ bool Goldberg::autoLink(model::Game& game)
         return false;
 
     QString found;
-    const QFileInfoList subs = m_games_folder.isEmpty() ? QFileInfoList()
-        : QDir(m_games_folder).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    // Settings › Storage asks for every game in a row: one listing does for all of them
+    if (m_subs_of != m_games_folder || !m_subs_age.isValid() || m_subs_age.hasExpired(10 * 1000)) {
+        m_subs.clear();
+        if (!m_games_folder.isEmpty()) {
+            for (const QFileInfo& sub : QDir(m_games_folder).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+                m_subs << qMakePair(normalized(sub.fileName()), sub.absoluteFilePath());
+        }
+        m_subs_of = m_games_folder;
+        m_subs_age.start();
+    }
     for (const QString& name : names) { // the best name first (the title)
         // a folder "Install GoldBerg in every game" did
         for (auto it = m_games.cbegin(); it != m_games.cend() && found.isEmpty(); ++it) {
@@ -1121,9 +1162,9 @@ bool Goldberg::autoLink(model::Game& game)
                 found = it->folder;
         }
         // a folder in the Steam games folder
-        for (auto sub = subs.cbegin(); sub != subs.cend() && found.isEmpty(); ++sub) {
-            if (normalized(sub->fileName()) == name)
-                found = sub->absoluteFilePath();
+        for (auto sub = m_subs.cbegin(); sub != m_subs.cend() && found.isEmpty(); ++sub) {
+            if (sub->first == name)
+                found = sub->second;
         }
         if (!found.isEmpty())
             break;
@@ -1251,24 +1292,49 @@ QHash<QString, float> Goldberg::rates(quint32 appid)
     return stored;
 }
 
-QVariantMap Goldberg::achievements(QObject* game_obj)
+void Goldberg::loadAchievements(QObject* game_obj)
+{
+    auto* game = qobject_cast<model::Game*>(game_obj);
+    if (!game)
+        return;
+    autoLink(*game); // (may announce installsChanged, and the page then asks again: before counting)
+    const int round = ++m_achievements_round;
+    const GameEntry entry = m_games.value(keyOf(*game));
+    const QString folder = entry.folder, file = first_file(*game);
+    const quint32 set_by_hand = entry.appid;
+
+    struct Found { quint32 appid = 0; bool installed = false; QVector<goldberg::Achievement> list; };
+    auto* watcher = new QFutureWatcher<Found>(this);
+    const QPointer<model::Game> guard(game);
+    connect(watcher, &QFutureWatcher<Found>::finished, this, [this, watcher, guard, round, folder]() {
+        const Found found = watcher->result();
+        watcher->deleteLater();
+        if (guard && round == m_achievements_round)
+            emit achievementsLoaded(guard.data(), achievementsAnswer(guard->title(), folder, found.appid, found.installed, found.list));
+    });
+    watcher->setFuture(QtConcurrent::run([folder, file, set_by_hand]() {
+        Found f;
+        if (folder.isEmpty())
+            return f; // no folder, no list: nothing to look for
+        f.appid = look_up_appid(set_by_hand, folder, file, nullptr);
+        f.installed = !goldberg::manifest(folder).isEmpty();
+        if (f.appid)
+            f.list = goldberg::achievements(folder, f.appid);
+        return f;
+    }));
+}
+
+QVariantMap Goldberg::achievementsAnswer(const QString& title, const QString& folder, quint32 appid, bool installed,
+                                         const QVector<goldberg::Achievement>& list)
 {
     QVariantMap out;
     out.insert(QStringLiteral("found"), false);
-    auto* game = qobject_cast<model::Game*>(game_obj);
-    if (!game)
-        return out;
-    autoLink(*game);
-    quint32 appid = 0;
-    const QString folder = folderFor(*game, &appid, nullptr);
-    const bool installed = !folder.isEmpty() && !goldberg::manifest(folder).isEmpty();
     out.insert(QStringLiteral("linked"), !folder.isEmpty());
     out.insert(QStringLiteral("installed"), installed);
     if (folder.isEmpty() || !appid) {
         out.insert(QStringLiteral("note"), tr("Install GoldBerg in the game's Properties › GoldBerg to earn its Steam achievements offline."));
         return out;
     }
-    const QVector<goldberg::Achievement> list = goldberg::achievements(folder, appid);
     if (list.isEmpty()) {
         out.insert(QStringLiteral("note"), installed
             ? tr("GoldBerg is in, but the game has no achievement list yet: check its Steam app id, then Properties › GoldBerg › Get the achievement list.")
@@ -1299,7 +1365,7 @@ QVariantMap Goldberg::achievements(QObject* game_obj)
         };
     }
     out.insert(QStringLiteral("found"), true);
-    out.insert(QStringLiteral("title"), game->title());
+    out.insert(QStringLiteral("title"), title);
     out.insert(QStringLiteral("total"), list.size());
     out.insert(QStringLiteral("earned"), earned);
     out.insert(QStringLiteral("list"), rows);

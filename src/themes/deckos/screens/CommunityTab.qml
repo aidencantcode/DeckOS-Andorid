@@ -20,11 +20,13 @@ FocusScope {
     height: column.height
 
     function start() { if (active && game && c) { c.load(game); if (dk.recomps) dk.recomps.load() } }
-    onActiveChanged: start()
-    onGameChanged: { shelf = 0; column_ = 0; own = []; start(); readOwn() }
+    onActiveChanged: { start(); readOwn() }
+    onGameChanged: { shelf = 0; column_ = 0; own = []; ownOf = null; start(); readOwn() }
     property var own: []
-    function readOwn() {
-        if (!game || !dk) return
+    property var ownOf: null
+    function readOwn() { // lists folders: once per game, when the tab is open
+        if (!active || !game || !dk || ownOf === game) return
+        ownOf = game
         var out = [], list = dk.gameScreenshots(game, 12)
         for (var i = 0; i < list.length; i++) out.push({ type: "screenshot", author: "You", thumb: theme.thumb(list[i].url), image: list[i].url, full: list[i].url })
         var scraped = game.assets && game.assets.screenshots ? game.assets.screenshots : []

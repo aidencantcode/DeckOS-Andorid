@@ -151,6 +151,7 @@
         <file>deckos/ra/qmldir</file>
         <file>deckos/screens/account.qml</file>
         <file>deckos/screens/GameActivity.qml</file>
+        <file>deckos/screens/GameArt.qml</file>
         <file>deckos/screens/CommunityTab.qml</file>
         <file>deckos/screens/CommunityViewer.qml</file>
         <file>deckos/screens/downloads.qml</file>
@@ -159,6 +160,7 @@
         <file>deckos/screens/gamedata.qml</file>
         <file>deckos/screens/gamedata/customization.qml</file>
         <file>deckos/screens/gamedata/details.qml</file>
+        <file>deckos/screens/gamedata/emulator.qml</file>
         <file>deckos/screens/gamedata/files.qml</file>
         <file>deckos/screens/gamedata/goldberg.qml</file>
         <file>deckos/screens/gamedata/hide.qml</file>

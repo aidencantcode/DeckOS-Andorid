@@ -18,29 +18,28 @@ Item {
     readonly property var kinds: ["Games and apps", "Games only", "Apps only"]
     property int sort: api.memory.has("storageSort") ? api.memory.get("storageSort") : 0
     property int kind: 0
-    onSortChanged: api.memory.set("storageSort", sort)
+    onSortChanged: { api.memory.set("storageSort", sort); Qt.callLater(arrange) }
 
-    readonly property var shown: {
-        var out = [], all = st ? st.items : []
-        for (var i = 0; i < all.length; i++) {
-            var it = all[i]
-            if (d && it.drive !== d.path) continue
-            if (kind === 1 && it.kind !== "game" || kind === 2 && it.kind !== "app") continue
-            out.push(it)
-        }
-        var s = sort
-        out.sort(function (a, b) {
-            var n = s === 0 ? b.size - a.size : s === 1 ? b.playSeconds - a.playSeconds
-                  : s === 2 ? a.playSeconds - b.playSeconds || a.lastPlayed - b.lastPlayed
-                  : s === 3 ? b.lastPlayed - a.lastPlayed : 0
-            return n || (s === 4 ? 0 : b.size - a.size) || a.title.toLowerCase().localeCompare(b.title.toLowerCase())
-        })
-        return out
+    // deckos.storage filters and sorts, and hands over one row at a time: only the ones on screen are made here
+    property int count: 0
+    property int revision: 0
+    function arrange() {
+        count = st ? st.arrange(d ? d.path : "", kind, sort) : 0
+        revision++
     }
+    onDChanged: Qt.callLater(arrange) // another drive, or measured again
+    onKindChanged: Qt.callLater(arrange)
+    Connections { target: page.st; function onChanged() { Qt.callLater(page.arrange) } }
+
+    // what was measured last time shows at once; measuring again starts when the page has slid in, so
+    // going past this page doesn't start it at all
+    Component.onCompleted: arrange()
+    Timer { id: opening; interval: 400; running: true; onTriggered: if (page.st) page.st.refreshIfNeeded() }
+    readonly property bool measuring: !!st && (st.busy || opening.running)
 
     // 0: the drives, 1: the sort order, then the items
     property int activeItemIndex: 0
-    readonly property int maxItemIndex: 1 + shown.length
+    readonly property int maxItemIndex: 1 + count
     readonly property bool sliderActive: activeZone === 1 && (activeItemIndex === 1 || activeItemIndex === 0 && drives.length > 1)
     onMaxItemIndexChanged: if (activeItemIndex > maxItemIndex) activeItemIndex = maxItemIndex
 
@@ -60,11 +59,11 @@ Item {
     function handleAccept() {
         if (activeItemIndex === 0) { if (st && !st.busy) { st.refresh(); sound(sAccept) } }
         else if (activeItemIndex === 1) handleRight()
-        else openItem(shown[activeItemIndex - 2])
+        else if (st) openItem(st.row(activeItemIndex - 2))
     }
 
     function openItem(it) {
-        if (!it || !st) return
+        if (!it || !st || it.title === undefined) return
         sound(sAccept)
         var rows = []
         var line = fmt(it.size) + (it.files > 1 ? " in " + it.files + " files" : "") + "  ·  " + it.system
@@ -120,8 +119,6 @@ Item {
         var when = it.lastPlayed > 0 ? Qt.formatDate(new Date(it.lastPlayed), "MMM d, yyyy").toUpperCase() : "NEVER PLAYED"
         return when + (t !== "" ? "   ·   " + t : "")
     }
-
-    Component.onCompleted: if (st && !st.busy) st.refresh()
 
     Text {
         id: title
@@ -182,7 +179,7 @@ Item {
         x: 54
         anchors.top: pills.bottom
         anchors.topMargin: 26
-        text: page.d ? page.d.path.toUpperCase() : page.st && page.st.busy ? "" : "NO STORAGE FOUND"
+        text: page.d ? page.d.path.toUpperCase() : page.measuring ? "" : "NO STORAGE FOUND"
         color: "#a0a5ab"
         font.pixelSize: 17
         font.family: bold.name
@@ -240,7 +237,7 @@ Item {
         Text {
             id: countText
             anchors.verticalCenter: parent.verticalCenter
-            text: page.kinds[page.kind] + "  <font color='#a0a5ab'>" + page.shown.length + "</font>"
+            text: page.kinds[page.kind] + "  <font color='#a0a5ab'>" + page.count + "</font>"
             textFormat: Text.StyledText
             color: "white"
             font.pixelSize: 22
@@ -268,7 +265,7 @@ Item {
         id: list
         anchors { left: parent.left; right: parent.right; top: sortRow.bottom; bottom: parent.bottom; leftMargin: 54; rightMargin: 54; topMargin: 12; bottomMargin: 56 }
         clip: true
-        model: page.shown.length
+        model: page.count
         currentIndex: page.activeItemIndex - 2
         boundsBehavior: Flickable.StopAtBounds
         highlightFollowsCurrentItem: true
@@ -279,7 +276,7 @@ Item {
         preferredHighlightEnd: height - 90
         cacheBuffer: 400
         delegate: Rectangle {
-            readonly property var it: page.shown[index] || ({})
+            readonly property var it: { page.revision; return page.st ? page.st.row(index) : ({}) }
             readonly property bool sel: activeZone === 1 && list.currentIndex === index
             width: list.width; height: 90
             color: sel ? "#3d4450" : "#23262e"
@@ -338,8 +335,8 @@ Item {
         }
         Text {
             anchors.centerIn: parent
-            visible: page.shown.length === 0
-            text: page.st && page.st.busy ? "Measuring your games and apps…" : "Nothing here"
+            visible: page.count === 0
+            text: page.measuring ? "Measuring your games and apps…" : "Nothing here"
             color: "#8b929a"
             font.pixelSize: 24
             font.family: bold.name
@@ -347,7 +344,7 @@ Item {
     }
 
     Rectangle { // Android gives the apps' data only with usage access
-        visible: !!page.st && !page.st.busy && !page.st.exactApps && page.kind !== 1 && page.shown.length > 0
+        visible: !!page.st && !page.st.busy && !page.st.exactApps && page.kind !== 1 && page.count > 0
         anchors { right: parent.right; rightMargin: 54; verticalCenter: legend.verticalCenter }
         width: hint.implicitWidth + 32; height: 40; radius: 3
         color: "#23262e"

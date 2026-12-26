@@ -39,6 +39,7 @@
 #include "utils/PathTools.h"
 
 #ifdef Q_OS_ANDROID
+#include <QtAndroidExtras/QtAndroid>
 #include <QtAndroidExtras/QAndroidJniObject>
 #endif
 #include <algorithm>
@@ -487,6 +488,49 @@ QString app_package(const model::Game& game)
     return QString();
 }
 } // namespace
+
+QVariantMap DeckosApi::gameEmulatorApp(QObject* obj) const
+{
+    auto game = qobject_cast<model::Game*>(obj);
+    if (!game || !app_package(*game).isEmpty())
+        return {};
+    const QString package = InGame::packageFromCommand(game->launchCmd());
+    if (package.isEmpty())
+        return {};
+    // its name from the catalog: the game's own system first, else any that lists the app
+    const auto name_in = [&package](const CatalogSystem& sys) {
+        for (const CatalogEmulator& emu : sys.emulators)
+            if (emu.package == package)
+                return emu.retroArch ? QStringLiteral("RetroArch") : emu.name;
+        return QString();
+    };
+    const CatalogSystem* own = system_of(*game);
+    QString name = own ? name_in(*own) : QString();
+    if (name.isEmpty()) {
+        for (const CatalogSystem& sys : Catalog::instance().systems()) {
+            name = name_in(sys);
+            if (!name.isEmpty())
+                break;
+        }
+    }
+    return { { QStringLiteral("package"), package }, { QStringLiteral("name"), name.isEmpty() ? package : name } };
+}
+
+QString DeckosApi::openGameEmulator(QObject* obj)
+{
+    const QVariantMap emu = gameEmulatorApp(obj);
+    const QString package = emu.value(QStringLiteral("package")).toString();
+    if (package.isEmpty())
+        return tr("This game's launch command doesn't name an app.");
+#ifdef Q_OS_ANDROID
+    const bool opened = QAndroidJniObject::callStaticMethod<jboolean>("com/deckos/ingame/AppLaunch", "open",
+        "(Landroid/content/Context;Ljava/lang/String;)Z",
+        QtAndroid::androidContext().object(), QAndroidJniObject::fromString(package).object<jstring>());
+    return opened ? QString() : tr("%1 couldn't be opened. Is it installed?").arg(emu.value(QStringLiteral("name")).toString());
+#else
+    return tr("%1 is an Android app: this works on the handheld.").arg(emu.value(QStringLiteral("name")).toString());
+#endif
+}
 
 QStringList DeckosApi::deleteProtectedDirs() const
 {

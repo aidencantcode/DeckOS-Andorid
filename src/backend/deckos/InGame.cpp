@@ -59,6 +59,7 @@ InGame::InGame(model::ApiObject* api, RaMatcher* ra, QObject* parent)
     , m_api(api)
     , m_ra(ra)
     , m_no_show_timer(new QTimer(this))
+    , m_return_timer(new QTimer(this))
     , m_running_timer(new QTimer(this))
     , m_verify_timer(new QTimer(this))
 {
@@ -69,6 +70,16 @@ InGame::InGame(model::ApiObject* api, RaMatcher* ra, QObject* parent)
     connect(m_no_show_timer, &QTimer::timeout, this, [this]() {
         if (m_playing && !m_left_front)
             endSession();
+    });
+    m_return_timer->setSingleShot(true);
+    m_return_timer->setInterval(900);
+    connect(m_return_timer, &QTimer::timeout, this, [this]() {
+        if (!m_playing || !m_left_front || QGuiApplication::applicationState() != Qt::ApplicationActive)
+            return;
+#ifdef Q_OS_ANDROID
+        QAndroidJniObject::callStaticMethod<void>(JNI_SESSION, "finishReturn", "()V");
+#endif
+        onReturned();
     });
 #ifndef Q_OS_ANDROID
     // PC, for testing the look: DECKOS_FAKE_RUNNING=<game title> shows that game as running behind DeckOS
@@ -416,11 +427,25 @@ void InGame::onAppState(Qt::ApplicationState state)
     if (state != Qt::ApplicationActive) {
         m_left_front = true;
         m_no_show_timer->stop();
+        m_return_timer->stop();
         m_running_timer->stop(); // in the game again: the session ends when DeckOS is back
         return;
     }
     if (!m_left_front)
         return;
+#ifdef Q_OS_ANDROID
+    // a game launched seconds ago: DeckOS may only show for an instant between two of its screens
+    if (QAndroidJniObject::callStaticMethod<jboolean>(JNI_SESSION, "returnPending", "()Z")) {
+        m_return_timer->start();
+        return;
+    }
+#endif
+    onReturned();
+}
+
+/// DeckOS is in front again, and stays
+void InGame::onReturned()
+{
     m_left_front = false;
 #ifdef Q_OS_ANDROID
     // Java decides (Session.onFrontendResumed runs first): the game still runs behind DeckOS
@@ -644,6 +669,7 @@ bool InGame::resumeGame()
 void InGame::endSession()
 {
     m_no_show_timer->stop();
+    m_return_timer->stop();
     m_running_timer->stop();
     m_playing = false;
     m_left_front = false;

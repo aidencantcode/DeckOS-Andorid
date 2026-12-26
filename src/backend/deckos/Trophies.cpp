@@ -15,11 +15,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QImage>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QTimer>
 #include <QUrl>
 #include <QXmlStreamReader>
+#include <QtConcurrent/QtConcurrent>
 #include <QtEndian>
 
 #ifdef Q_OS_ANDROID
@@ -671,37 +674,34 @@ void Trophies::copyHidden(const QString& folder)
 #endif
 }
 
-QVariantMap Trophies::forGame(QObject* game_obj, const QString& kind, const QString& folder)
+namespace {
+struct Answer {
+    QVariantMap data;
+    QStringList hidden;     // the Android/data folders on the way: DeckOS reads copies of them
+    bool no_sets = false;
+};
+
+/// everything that reads files; runs on a worker thread
+Answer read_trophies(const QString& kind, const QStringList& folders, const QString& game_path, const QString& game_title)
 {
-    QVariantMap out;
+    const auto tr = [](const char* text) { return Trophies::tr(text); };
+    Answer answer;
+    QVariantMap& out = answer.data;
     out.insert(QStringLiteral("kind"), kind);
     out.insert(QStringLiteral("found"), false);
-    auto* game = qobject_cast<model::Game*>(game_obj);
-    if (!game)
-        return out;
 
-    QString game_path;
-    const auto& files = game->filesModel()->entries();
-    if (!files.empty())
-        game_path = files.front()->fileinfo().absoluteFilePath();
-
-    QStringList folders = folder.isEmpty() ? defaultFolders(kind) : QStringList { folder };
     QVector<trophies::Set> sets;
     QString used;
     QString read_dir; // `used`, or the copy of it DeckOS reads (Android/data)
-    bool waiting = false;
     for (const QString& dir : folders) {
         QString read_from = dir;
         if (hidden_folder(dir)) {
 #ifdef Q_OS_ANDROID
-            // read through a copy PServer / root makes; a fresh one at most once a minute
+            // read through a copy PServer / root makes (loadForGame asks for a fresh one)
             const QString copy = copy_dir_for(dir);
-            const bool copied = QFileInfo::exists(copy + QStringLiteral(".done"));
-            copyHidden(dir);
-            if (!copied) {
-                waiting = waiting || m_copying.contains(dir);
+            answer.hidden << dir;
+            if (!QFileInfo::exists(copy + QStringLiteral(".done")))
                 continue;
-            }
             read_from = copy;
 #else
             continue;
@@ -717,9 +717,9 @@ QVariantMap Trophies::forGame(QObject* game_obj, const QString& kind, const QStr
     }
     out.insert(QStringLiteral("folder"), used);
     if (sets.isEmpty()) {
-        out.insert(QStringLiteral("note"), waiting ? tr("Reading the emulator's folder…")
-                                                   : tr("No trophies found yet. Play the game once, or set the emulator's data folder in Settings › Systems."));
-        return out;
+        out.insert(QStringLiteral("note"), tr("No trophies found yet. Play the game once, or set the emulator's data folder in Settings › Systems."));
+        answer.no_sets = true;
+        return answer;
     }
 
     // the game's own NPCOMMID: its folder (PS3_GAME/TROPDIR, sce_sys/trophy), else the installed copy's
@@ -741,10 +741,10 @@ QVariantMap Trophies::forGame(QObject* game_obj, const QString& kind, const QStr
             break;
     }
     if (index < 0)
-        index = trophies::match_set(sets, QString(), game->title());
+        index = trophies::match_set(sets, QString(), game_title);
     if (index < 0) {
         out.insert(QStringLiteral("note"), tr("No trophies for this game yet (%1 sets found). Play it once with the emulator.").arg(sets.size()));
-        return out;
+        return answer;
     }
 
     const trophies::Set& set = sets.at(index);
@@ -779,7 +779,38 @@ QVariantMap Trophies::forGame(QObject* game_obj, const QString& kind, const QStr
     out.insert(QStringLiteral("earned"), earned);
     out.insert(QStringLiteral("points"), total_points);
     out.insert(QStringLiteral("list"), list);
-    return out;
+    return answer;
+}
+} // namespace
+
+void Trophies::loadForGame(QObject* game_obj, const QString& kind, const QString& folder)
+{
+    auto* game = qobject_cast<model::Game*>(game_obj);
+    if (!game)
+        return;
+    const auto& files = game->filesModel()->entries();
+    const QString path = files.empty() ? QString() : files.front()->fileinfo().absoluteFilePath();
+    const QString title = game->title();
+    const QStringList folders = folder.isEmpty() ? defaultFolders(kind) : QStringList { folder };
+
+    const int round = ++m_round;
+    const QPointer<model::Game> guard(game);
+    auto* watcher = new QFutureWatcher<Answer>(this);
+    connect(watcher, &QFutureWatcher<Answer>::finished, this, [this, watcher, guard, round]() {
+        Answer answer = watcher->result();
+        watcher->deleteLater();
+        if (!guard || round != m_round)
+            return;
+        bool waiting = false;
+        for (const QString& dir : qAsConst(answer.hidden)) {
+            copyHidden(dir); // at most once a minute; refreshed() when it's there
+            waiting = waiting || m_copying.contains(dir);
+        }
+        if (answer.no_sets && waiting)
+            answer.data.insert(QStringLiteral("note"), tr("Reading the emulator's folder…"));
+        emit loaded(guard.data(), answer.data);
+    });
+    watcher->setFuture(QtConcurrent::run([kind, folders, path, title]() { return read_trophies(kind, folders, path, title); }));
 }
 
 } // namespace deckos

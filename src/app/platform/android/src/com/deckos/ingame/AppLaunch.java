@@ -48,6 +48,21 @@ public final class AppLaunch {
         return i;
     }
 
+    /// From C++ (Open Game Settings): opens an app as the home screen does. False if it isn't there
+    public static boolean open(Context ctx, String pkg) {
+        final Intent i = forPackage(ctx, pkg);
+        if (i == null)
+            return false;
+        try {
+            ctx.startActivity(i);
+            return true;
+        }
+        catch (Exception e) {
+            Log.w(Session.TAG, "can't open " + pkg + ": " + e);
+            return false;
+        }
+    }
+
     /// An "am start" that only opens an app (action MAIN or none, a component or a package, nothing
     /// else: what DeckOS and Pegasus write for Android apps) becomes the home screen's intent, in place.
     /// Anything with data, a type, extras or another category (emulators with a game, shortcuts) is

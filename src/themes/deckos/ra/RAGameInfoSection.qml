@@ -47,6 +47,7 @@ FocusScope {
     property string viewMode: api.memory.has("achievementsLook") ? api.memory.get("achievementsLook") : "steam"
     onViewModeChanged: api.memory.set("achievementsLook", viewMode)
     readonly property bool _steamReady: viewMode === "steam" && !_searching && !_loading && _errorMsg === "" && _achievements.length > 0
+    on_SteamReadyChanged: if (_steamReady && activeFocus && !gridActiveFocus) steamView.enter() // the panel was opened before its list was there
     function toggleView() {
         var hadFocus = gridActiveFocus
         viewMode = viewMode === "list" ? "steam" : "list"
@@ -488,11 +489,26 @@ FocusScope {
             root._errorMsg = "Achievements are off for this system.\nSettings › Systems turns them on.";
             return;
         }
-        var data = root._source === "goldberg" ? dk.goldberg.achievements(game)
-                                               : dk.trophies.forGame(game, root._source, dk.library.trophyFolderForGame(game));
+        root._loading = true;
+        _askLocal();
+    }
+    // read in the background (they are in the game's or the emulator's folders): _showLocal gets the answer.
+    // Asked again after an unlock, the list on screen stays until the new one is there
+    function _askLocal() {
+        var dk = (typeof deckos !== "undefined" && deckos) ? deckos : null;
+        if (!dk || !game) return;
+        if (root._source === "goldberg") dk.goldberg.loadAchievements(game);
+        else dk.trophies.loadForGame(game, root._source, dk.library.trophyFolderForGame(game));
+    }
+    function _showLocal(data) {
         _log("local achievements (" + root._source + "): found=" + data.found + " " + (data.note || ""));
+        root._loading = false;
+        root._noAchievementsYet = false;
+        root._errorMsg = data.found ? "" : (data.note || "No achievements found for this game yet.");
         if (!data.found) {
-            root._errorMsg = data.note || "No achievements found for this game yet.";
+            root._raGameId = ""; root._raTitle = ""; root._raConsole = ""; root._raImgIcon = "";
+            root._raNumAch = 0; root._numEarned = 0; root._raPoints = 0;
+            root._achievements = [];
             return;
         }
         root._raGameId = root._source;
@@ -519,13 +535,15 @@ FocusScope {
     // a new unlock (GoldBerg), a game linked or installed, or trophies read from a hidden folder
     Connections {
         target: (typeof deckos !== "undefined" && deckos) ? deckos.goldberg : null
-        function onInstallsChanged() { if (root._source === "goldberg" && root.visible) root.load() }
-        function onGameChanged(g) { if (root._source === "goldberg" && g === root.game) root.load() }
-        function onRatesReady() { if (root._source === "goldberg" && !steamView.hasFocus) root.load() }
+        function onInstallsChanged() { if (root._source === "goldberg" && root.visible) root._askLocal() }
+        function onGameChanged(g) { if (root._source === "goldberg" && g === root.game) root._askLocal() }
+        function onRatesReady() { if (root._source === "goldberg" && !steamView.hasFocus) root._askLocal() }
+        function onAchievementsLoaded(g, data) { if (root._source === "goldberg" && g === root.game) root._showLocal(data) }
     }
     Connections {
         target: (typeof deckos !== "undefined" && deckos) ? deckos.trophies : null
-        function onRefreshed() { if (root._source !== "ra" && root._source !== "goldberg" && root._source !== "off") root.load() }
+        function onRefreshed() { if (root._source !== "ra" && root._source !== "goldberg" && root._source !== "off") root._askLocal() }
+        function onLoaded(g, data) { if (data.kind === root._source && g === root.game) root._showLocal(data) }
     }
 
     // DECKOS: ROM hash matching (src/backend/deckos/RaMatcher.cpp)

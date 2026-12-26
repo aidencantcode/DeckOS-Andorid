@@ -75,6 +75,7 @@ private:
     void get(const QString& url, const QByteArray& bearer, std::function<void(const QByteArray&)> then);
     /// the game's Steam app id and name (0: not on Steam)
     void resolve(QObject* game, std::function<void(quint32, QString)> then);
+    void resolveByTitle(QObject* game, std::function<void(quint32, QString)> then);
     void details(quint32 appid, std::function<void(QVariantMap)> then);
     void add(const QString& list, const QVariantList& items);
     void part(int round, const QString& url, std::function<void(const QByteArray&)> then, const QByteArray& bearer = QByteArray());

@@ -88,6 +88,18 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
         com.deckos.ingame.Session.onFrontendStopped(this);
     }
 
+    // DECKOS: Select, or the controller shortcut, opens Quick Access over DeckOS too
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return com.deckos.ingame.FrontendKeys.onKey(this, event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        com.deckos.ingame.FrontendKeys.onMotion(event);
+        return super.dispatchGenericMotionEvent(event);
+    }
+
 
     public static App[] appList() {
         Intent intent = new Intent(Intent.ACTION_MAIN, null);

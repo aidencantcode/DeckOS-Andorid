@@ -81,19 +81,23 @@ class Trophies : public QObject {
 public:
     explicit Trophies(QObject* parent = nullptr);
 
-    /// The game's trophies for the Achievements tab: { found, kind, title, total, earned, folder,
+    /// The game's trophies for the Achievements tab: loaded() follows with { found, kind, title, total, earned, folder,
     /// note, list: [{ id, title, description, badgeUrl, badgeLocked, earned, dateEarned, grade,
     /// hidden, points }] }. kind: "ps3", "vita", "ps4"; folder: the emulator's data folder from
     /// Settings › Systems ("" = the usual places).
-    Q_INVOKABLE QVariantMap forGame(QObject* game, const QString& kind, const QString& folder);
+    /// The folders are read in the background (opening a game's page waited for them)
+    Q_INVOKABLE void loadForGame(QObject* game, const QString& kind, const QString& folder);
     /// where the emulators of that kind usually keep their data (checked in this order)
     Q_INVOKABLE QStringList defaultFolders(const QString& kind) const;
 
 signals:
-    /// a copy of a hidden folder (Android/data) finished: ask forGame again
+    /// a copy of a hidden folder (Android/data) finished: ask loadForGame again
     void refreshed();
+    /// loadForGame() is done (the answer to an older call isn't sent)
+    void loaded(QObject* game, const QVariantMap& data);
 
 private:
+    int m_round = 0; // loadForGame: only the last call answers
     QSet<QString> m_copying;
     QHash<QString, qint64> m_last_copy;
     void copyHidden(const QString& folder);

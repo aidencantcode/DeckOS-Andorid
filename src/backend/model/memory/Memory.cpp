@@ -22,6 +22,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValue>
@@ -91,6 +92,15 @@ QVariantMap load_map_maybe(const QString& settings_dir, const QString& theme_id)
 
     return json_doc.object().toVariantMap();
 }
+
+// DECKOS: notes a page leaves for the next one (which game, scrolled to where). Nothing is bound to them, but
+// dataChanged re-runs every `api.memory` binding there is - each tile of the Library looks its artwork up
+// with one - and the file was written too, all while a game's page opened.
+bool is_quiet(const QString& key)
+{
+    return key.endsWith(QLatin1String("ReturnContext")) || key == QLatin1String("targetGameName")
+        || key == QLatin1String("steamGridSource") || key == QLatin1String("returnToSettings");
+}
 } // namespace
 
 
@@ -102,11 +112,28 @@ Memory::Memory(QObject* parent)
 Memory::Memory(QString settings_dir, QObject* parent)
     : QObject(parent)
     , m_settings_dir(std::move(settings_dir))
-{}
+{
+    // DECKOS: Android can end DeckOS any time once it isn't in front
+    if (auto* const app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        connect(app, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state != Qt::ApplicationActive)
+                flushUnsaved();
+        });
+    }
+}
 
-void Memory::flush() const
+Memory::~Memory() { flushUnsaved(); }
+
+void Memory::flush()
 {
     save_map_maybe(m_data, m_settings_dir, m_current_theme);
+    m_unsaved = false;
+}
+
+void Memory::flushUnsaved()
+{
+    if (m_unsaved)
+        flush();
 }
 
 QVariant Memory::get(const QString& key) const
@@ -142,6 +169,10 @@ void Memory::set(const QString& key, QVariant value)
         return;
 
     m_data[key] = std::move(value);
+    if (is_quiet(key)) { // DECKOS
+        m_unsaved = true;
+        return;
+    }
     emit dataChanged();
 
     flush();
@@ -153,6 +184,10 @@ void Memory::unset(const QString& key)
         return;
 
     m_data.remove(key);
+    if (is_quiet(key)) { // DECKOS
+        m_unsaved = true;
+        return;
+    }
     emit dataChanged();
 
     flush();
@@ -160,6 +195,8 @@ void Memory::unset(const QString& key)
 
 void Memory::changeTheme(const QString& theme_root_dir)
 {
+    flushUnsaved(); // DECKOS: still under the old name
+
     Q_ASSERT(theme_root_dir.endsWith('/'));
     const int dir_name_start = theme_root_dir.lastIndexOf('/', -2) + 1;
     const int dir_name_len = theme_root_dir.length() - dir_name_start - 1;

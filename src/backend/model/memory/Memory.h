@@ -28,6 +28,7 @@ class Memory : public QObject {
 public:
     explicit Memory(QObject* parent = nullptr);
     explicit Memory(QString settings_dir, QObject* parent = nullptr);
+    ~Memory() override; // DECKOS
 
     Q_INVOKABLE QVariant get(const QString&) const;
     Q_INVOKABLE bool has(const QString&) const;
@@ -46,7 +47,9 @@ private:
     const QString m_settings_dir;
     QString m_current_theme;
     QVariantMap m_data;
+    bool m_unsaved = false; // DECKOS: "where was I" keys changed since the last write
 
-    void flush() const;
+    void flush();
+    void flushUnsaved(); // DECKOS
 };
 } // namespace model

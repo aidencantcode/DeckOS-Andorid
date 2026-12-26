@@ -561,3 +561,21 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
 ## 2026-12-26 — "Install GoldBerg in every game" skips games that have it
 - **Decision:** a folder counts as having GoldBerg when a steam_api dll is a GoldBerg build, or there is a `steam_settings` folder or `ColdClientLoader.ini` DeckOS didn't put there (`goldberg::has_goldberg`). Nothing in it is touched. DeckOS's own installs are skipped too, unless a game update brought Steam's dll back.
 - **Limit:** updating GoldBerg in games that have it is per game (Properties › GoldBerg). Another Steam emulator's dll still gets replaced, with a backup.
+
+## 2026-12-26 — Game page: nothing slow on the interface's thread
+- **Decision:** hero, logo and poster are `GameArt.qml` (an asynchronous `Image` through `theme.thumb`; `AnimatedImage` only for GIF / WebP with animated covers on). `theme.currentGame` drives the page itself; the tabs follow `settledGame`, set 260 ms after the page is shown. `Goldberg::loadAchievements`, `Goldberg::appIdOf` and `Trophies::loadForGame` read folders on a worker and answer by signal. Page 8 survives `dropCache()`. `Memory` keeps the "where was I" keys (`*ReturnContext`, `targetGameName`, `steamGridSource`, `returnToSettings`) without `dataChanged` and writes them with the next save, a theme change or when DeckOS leaves the front.
+- **Why:** `AnimatedImage` ignores `asynchronous` for local files in Qt 5, so a 3840 px hero was decoded on the interface's thread. For a PC game the trailer lookup called `gameInfo()`, which walks the game's folder about four times and reads its Steam dlls. Each `api.memory.set()` re-ran every binding on `api.memory` (the artwork of every tile).
+- **Alternatives:** a loading screen (hides it instead of fixing it); caching the app id only (the first opening would still wait).
+
+## 2026-12-26 — Back in front seconds after a launch isn't a return yet
+- **Decision:** when DeckOS resumes less than 20 s after a launch, `Session` holds back everything a return does (`returnPending`), and C++ calls `finishReturn()` after 0.9 s if DeckOS is still in front. Pausing again cancels it.
+- **Why:** an emulator that finishes one activity before starting the next lets the activity below, DeckOS, resume for an instant. The cover was removed, the game page's rewind started and froze when Android stopped drawing, and the session ended. Found by reading the code after the owner's report; to be confirmed on the handheld.
+- **Trade-off:** leaving a game within 20 s of starting it brings the page back 0.9 s later.
+
+## 2026-12-26 — Quick Access inside DeckOS; Open Game Settings
+- **Decision:** over DeckOS the panel is a `TYPE_APPLICATION` window of `MainActivity` (no permission, DeckOS isn't paused). `FrontendKeys` hears Select and the shortcut in the activity; the accessibility service's shortcut leads to the same place. Before the panel takes the focus, DeckOS gets a release for every button still held. Open Game Settings takes the package from the game's launch command and opens it with the home screen's intent (`AppLaunch`).
+- **Why:** the translucent activity would pause DeckOS and run its "back in front" work on closing. Android has no common intent for an emulator's settings screen, so its main screen is the one that always works.
+
+## 2026-12-26 — Settings › Storage off the interface's thread
+- **Decision:** the `androidicons` provider hands over images instead of pixmaps; the page asks `deckos.storage` for sorted rows one at a time (`arrange()` / `row()`); reading the games is cut into 4 ms pieces; measuring starts 400 ms after the page opened and is skipped when the last one is under 2 minutes old and the library is the same.
+- **Why:** Qt 5 loads pixmap providers on the interface's thread even with `asynchronous: true`, and this page starts with a screenful of app icons. It also searched each PC game's folder for an app id it didn't need, and copied and sorted the whole list in QML twice per visit.

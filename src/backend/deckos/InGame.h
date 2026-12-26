@@ -222,6 +222,7 @@ private:
     Goldberg* m_goldberg = nullptr;
     QPointer<QObject> m_launched; // the game whose RA id is being looked up
     QTimer* const m_no_show_timer; // ends a session whose game never covered DeckOS
+    QTimer* const m_return_timer; // back in front seconds after a launch: is it to stay?
     QTimer* const m_running_timer; // while the game runs behind DeckOS: has it ended?
     QPointer<QObject> m_session_game;
     QString m_session_title;
@@ -249,6 +250,7 @@ private:
     QPointer<QObject> m_launch_after;
 
     void onAppState(Qt::ApplicationState state);
+    void onReturned();
     void endSession();
     void onVerifyTick();
     void startVerify(Verify mode);

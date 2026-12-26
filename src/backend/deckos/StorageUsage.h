@@ -11,6 +11,9 @@
 #include <QObject>
 #include <QPointer>
 #include <QVariantList>
+#include <QVector>
+
+#include <memory>
 
 namespace model { class ApiObject; class Game; }
 
@@ -47,6 +50,13 @@ public:
 
     /// measures everything again (in the background)
     Q_INVOKABLE void refresh();
+    /// refresh(), unless that was done in the last 2 minutes and the library is still the same
+    Q_INVOKABLE void refreshIfNeeded();
+    /// The page's list: `items` on that drive ("" all), of a kind (0 all, 1 games, 2 apps), sorted (0 size, 1 most
+    /// used, 2 least used, 3 last played, 4 name). Returns how many; row(i) gives one. Handing all of them to the
+    /// page and sorting there held the interface up with a large library
+    Q_INVOKABLE int arrange(const QString& drive, int kind, int sort);
+    Q_INVOKABLE QVariantMap row(int index) const;
     /// reads the app list alone (quick)
     Q_INVOKABLE void loadApps();
     /// the game of an item, null when it is gone
@@ -76,6 +86,11 @@ signals:
     void appsChanged();
 
 private:
+    struct Scan;
+    /// what only the interface's thread knows (the games and their files), a few ms at a time
+    void collect(const std::shared_ptr<Scan>& scan);
+    void measure(const std::shared_ptr<Scan>& scan); // the rest, in the background
+
     model::ApiObject* const m_api;
     RomLibrary* const m_library;
     Goldberg* const m_goldberg;
@@ -83,6 +98,9 @@ private:
     QHash<QString, QPointer<QObject>> m_games;
     bool m_busy = false, m_exact = false, m_recheck = false, m_again = false;
     qreal m_progress = 0;
+    QVector<int> m_order;       // arrange()'s result: indexes in m_items
+    qint64 m_measured = 0;      // when (ms), and how many games there were
+    int m_measured_games = 0;
     QAtomicInt m_run;
 };
 

@@ -218,18 +218,25 @@ FocusScope {
                     var btn1 = leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Customization", "buttonIndex": 2, "qmlSource": "gamedata/customization.qml" })
                     var btn2 = leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Local Files",   "buttonIndex": 3, "qmlSource": "gamedata/files.qml"         })
                     var btns = [btnD, btn0, btn1, btn2]
+                    // DECKOS: the game's emulator, to change its settings (not for Android apps)
+                    var played = root.theme ? root.theme.currentGame : null
+                    if (played && typeof deckos !== "undefined" && deckos && deckos.gameEmulatorApp(played).package)
+                        btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Game Settings", "buttonIndex": btns.length, "qmlSource": "gamedata/emulator.qml" }))
                     // DECKOS: Steam / Windows games: GoldBerg (offline Steam achievements) - only for them
                     var g = root.theme ? root.theme.currentGame : null
-                    if (g && typeof deckos !== "undefined" && deckos && deckos.goldberg.isSteamGame(g))
-                        btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "GoldBerg", "buttonIndex": 4, "qmlSource": "gamedata/goldberg.qml" }))
+                    var goldbergAt = -1
+                    if (g && typeof deckos !== "undefined" && deckos && deckos.goldberg.isSteamGame(g)) {
+                        goldbergAt = btns.length
+                        btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "GoldBerg", "buttonIndex": goldbergAt, "qmlSource": "gamedata/goldberg.qml" }))
+                    }
                     // DECKOS: hide the game from DeckOS, or uninstall / delete it - always last, in red
                     btns.push(leftMenuButtonComponent.createObject(leftButtonColumn, { "title": "Delete / Hide", "buttonIndex": btns.length,
                                                                                        "qmlSource": "gamedata/hide.qml", "danger": true }))
                     left.buttons = btns
                     // the PC test hook (theme.qml, DECKOS_OPEN_GAME=<title>|goldberg)
-                    if (root.theme && root.theme.pendingGameTab === "goldberg" && btns.length > 5) {
+                    if (root.theme && root.theme.pendingGameTab === "goldberg" && goldbergAt >= 0) {
                         root.theme.pendingGameTab = ""
-                        Qt.callLater(function () { root.switchPage(4); root.activeZone = 1 })
+                        Qt.callLater(function () { root.switchPage(goldbergAt); root.activeZone = 1 })
                     } else if (root.theme && root.theme.pendingGameTab === "hide") {
                         root.theme.pendingGameTab = ""
                         var last = btns.length - 1

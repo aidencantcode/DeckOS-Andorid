@@ -59,10 +59,11 @@ public final class Session {
     static volatile String profilePicture = "";
     static volatile long startedAt = 0;
     private static volatile boolean sGameLaunched = false;
-    /// DeckOS itself is on screen (the controller shortcut does nothing then). False until its activity says
-    /// so: Android can end DeckOS behind a big game and start only the shortcut's service again, and with
-    /// "true" here the shortcut was dead until DeckOS was opened
+    /// DeckOS itself is on screen (Quick Access opens inside its own window then). False until its activity says
+    /// so: Android can end DeckOS behind a big game and start only the shortcut's service again
     static volatile boolean frontendInFront = false;
+    private static java.lang.ref.WeakReference<Activity> sFrontend; // DeckOS's activity, UI thread only
+    private static long sToggledAt = 0;
 
     private Session() {}
 
@@ -117,6 +118,8 @@ public final class Session {
             sRunningMode = countWhileRunning(); // for the whole session
             sBackground = false;
             resetPlayTime();
+            sReturnPending = false; // left over from the last game
+            sReturnRound++;
             sGameLaunched = true;
             Underclock.again(sApp, 6000); // firmware may set its own limits as an app opens
             // GoldBerg (offline Steam achievements): the popup watches this game's unlock files
@@ -412,15 +415,35 @@ public final class Session {
     }
 
 
+    /// Quick Access over DeckOS itself (Select, or the controller shortcut), or away again. UI thread
+    static void toggleQuickAccessInDeckOS() {
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (now - sToggledAt < 400)
+            return; // one press, heard by both the shortcut's service and DeckOS
+        sToggledAt = now;
+        if (QuickAccessOverlay.showing()) {
+            QuickAccessOverlay.hide();
+            return;
+        }
+        if (QuickAccessActivity.closeIfOpen())
+            return;
+        final Activity a = sFrontend != null ? sFrontend.get() : null;
+        if (a != null && !a.isFinishing())
+            QuickAccessOverlay.showInDeckOS(a);
+    }
+
+
     // --- DeckOS's main activity -------------------------------------------------------------------
 
     /// DeckOS isn't in front any more (Home, a game, a dialog): at once, before it is off the screen
     public static void onFrontendPaused(Activity activity) {
+        sReturnPending = false; // DeckOS only showed for a moment while the game was starting
         Immersive.onFrontendLeft();
     }
 
     public static void onFrontendStopped(Activity activity) {
         frontendInFront = false;
+        QuickAccessOverlay.dropFromDeckOS();
         if (sBackground) {
             // back into the game that ran behind DeckOS (Resume, or Android's recent apps)
             sBackground = false;
@@ -444,6 +467,47 @@ public final class Session {
     /// C++ reads it (playedSeconds)
     public static void onFrontendResumed(Activity activity) {
         frontendInFront = true;
+        sFrontend = new java.lang.ref.WeakReference<>(activity);
+        FrontendKeys.reset();
+        // Some emulators close their first screen before the next one is up, and Android shows DeckOS for an
+        // instant. That isn't a return: taken for one, the launch cover went away, the launch screen started to
+        // rewind and froze halfway, and the session ended with the game just starting.
+        if (sGameLaunched && !gameClosed && System.currentTimeMillis() - startedAt < STARTING_MS) {
+            sReturnPending = true;
+            final int round = ++sReturnRound;
+            // C++ calls finishReturn() after 0.9 s; this is for when it has no session
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> { if (round == sReturnRound) finishReturn(); }, 2000);
+            return;
+        }
+        returnUi(activity);
+        returnSession();
+    }
+
+    private static final long STARTING_MS = 20000;
+    private static volatile boolean sReturnPending = false;
+    private static volatile int sReturnRound = 0;
+
+    /// From C++ as DeckOS becomes active: a game was launched seconds ago, so wait a moment (0.9 s) and call
+    /// finishReturn() if DeckOS is still in front by then
+    public static boolean returnPending() { return sReturnPending; }
+
+    /// DeckOS stayed in front: it is a return after all. Any thread; does nothing a second time
+    public static void finishReturn() {
+        synchronized (Session.class) {
+            if (!sReturnPending)
+                return;
+            sReturnPending = false;
+            returnSession();
+        }
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            final Activity a = sFrontend != null ? sFrontend.get() : null;
+            if (a != null && frontendInFront)
+                returnUi(a);
+        });
+    }
+
+    private static void returnUi(Activity activity) {
         OutsideApp.reset();
         PcKeyboard.hide();
         Immersive.onFrontendResumed(activity);
@@ -453,6 +517,9 @@ public final class Session {
         GameExit.onFrontendResumed();
         SessionService.hideHud(); // at once: never left over DeckOS (or frozen over the next game)
         SessionService.stop(activity);
+    }
+
+    private static void returnSession() {
         if (sGameLaunched && !gameClosed && GameProcess.alive()) {
             // the game still runs behind DeckOS: its session goes on until it ends or it's stopped (C++
             // asks gameRunning(), then calls sessionFinished). Looked at again right away: back here
@@ -516,6 +583,7 @@ public final class Session {
 
     /// From C++ once it has read the play time: the session is over
     public static void sessionFinished() {
+        finishReturn(); // ended while waiting to see if DeckOS stays in front
         sGameLaunched = false;
         sBackground = false;
         GameProcess.stop();

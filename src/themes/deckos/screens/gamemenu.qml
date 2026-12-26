@@ -28,6 +28,26 @@ FocusScope {
     property int focusZone: 0 // 0 = top, 1 = zone2 buttons, 2 = zone3 tabs, 3 = achievements list (DECKOS)
     readonly property int achievementsTab: 2 // DECKOS: the third tab (was COMMUNITY) shows RetroAchievements
 
+    // DECKOS: the page itself (hero, logo, Play) follows theme.currentGame at once. What fills the tabs -
+    // achievements, activity, community, the trailer - reads folders and asks servers: it gets the game when
+    // the page is on screen and its opening animation is over.
+    property var settledGame: null
+    readonly property bool settled: !!theme && settledGame === theme.currentGame
+    Timer { id: settleTimer; interval: 260; onTriggered: root.settle() }
+    function settle() {
+        settleTimer.stop()
+        settledGame = theme.currentGame
+        if (trailer.steamClip === "") trailer.findClip()
+        openPendingTab()
+    }
+    Connections {
+        target: theme
+        function onCurrentGameChanged() {
+            trailer.steamClip = ""
+            if (root.visible) settleTimer.restart()
+        }
+    }
+
     // DECKOS: move focus from the tab row into the achievements panel and back
     function enterAchievements() {
         topButtonsRow.focus = false
@@ -78,6 +98,52 @@ FocusScope {
 
         try { sGame.play() } catch(e) {}
         masterLaunchAnim.start()
+    }
+
+    // DECKOS: the page as it is without a launch, at once: the end of the rewind, and whenever the launch or its
+    // rewind is cut short (another game's page, DeckOS leaving the screen) - it used to stay half and half
+    function launchLookOff() {
+        masterLaunchAnim.stop()
+        zone1.height = originalZone1Height
+        zone1.opacity = 0.9
+        zone2.y = originalZone1Height
+        zone2_5.y = originalZone1Height + zone2.height
+        zone3.y = originalZone1Height + zone2.height + zone2_5.height
+        logo.y = Math.round((originalZone1Height - logo.height) / 2)
+        logo.opacity = 1
+        launchOverlay.opacity = 0
+        topBar.opacity = 1
+        bottomBar.opacity = 1
+        mainContentArea.opacity = 0
+        lineTop.opacity = 0
+        lineBottom.opacity = 0
+        zoneGameInfoLS.opacity = 0
+        zoneLaunchStatus.opacity = 0
+        themeLogo.opacity = 0
+        themeLogo.scale = 0
+        themeLogo.playing = false
+        zoneGameInfoLS.animMargin = Math.round(root.height * 0.1)
+        lineTop.offset = Math.round(-root.height * 0.1)
+        lineBottom.offset = Math.round(-root.height * 0.1)
+        zoneLaunchStatus.animMargin = Math.round(root.height * 0.3)
+    }
+    Connections { // the game couldn't start: the page is back under the error message (which has the focus)
+        target: api
+        function onEventLaunchError() {
+            if (!root.isLaunching) return
+            root.isLaunching = false
+            coverLaunchTimer.stop()
+            root.launchLookOff()
+            flick.interactive = true
+        }
+    }
+    Connections { // Android stops drawing in the middle of the rewind
+        target: Qt.application
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationActive || !masterReverseAnim.running) return
+            masterReverseAnim.stop()
+            root.launchLookOff()
+        }
     }
 
     function cancelLaunchAnimation() {
@@ -215,6 +281,7 @@ FocusScope {
     function goToZone(zoneIndex) {
         if (zoneIndex < 0) zoneIndex = 0
         if (zoneIndex > 2) zoneIndex = 2
+        if (zoneIndex === 2 && settleTimer.running) settle() // DECKOS: straight to the tabs
 
         topButtonsRow.focus = false
         zone2.focus = false
@@ -408,22 +475,24 @@ FocusScope {
             interactive: true
             clip: true
 
+            property bool jump: false // DECKOS: another game starts at the top, without scrolling there
             Behavior on contentY {
+                enabled: !flick.jump
                 NumberAnimation {
                     duration: 400
                     easing.type: Easing.OutCubic
                 }
             }
 
-            AnimatedImage {
+            GameArt { // DECKOS: was an AnimatedImage (decoded on the interface's thread)
                 id: zone1
                 width: flick.contentWidth
                 height: 620
-                source: theme.getAssetSource("background", theme.currentGame)
+                raw: theme.getAssetSource("background", theme.currentGame)
+                drawn: Qt.size(1920, 620)
                 fillMode: Image.PreserveAspectCrop
                 opacity: 0.9
                 visible: !theme.highContrastGameMenu
-                playing: visible && status === AnimatedImage.Ready && (api.memory.has("animatedCovers") ? api.memory.get("animatedCovers") : false)
             }
 
             // DECKOS: trailer - after a few seconds on the page the hero cross-fades into the game's video
@@ -448,15 +517,7 @@ FocusScope {
                     target: (typeof deckos !== "undefined" && deckos) ? deckos.community : null
                     function onTrailerFound(game, url, title) { if (game === theme.currentGame) trailer.steamClip = url }
                 }
-                Connections {
-                    target: theme
-                    function onCurrentGameChanged() { Qt.callLater(trailer.findClip) }
-                }
-                Connections {
-                    target: root
-                    function onVisibleChanged() { if (root.visible && trailer.steamClip === "") Qt.callLater(trailer.findClip) }
-                }
-                Component.onCompleted: Qt.callLater(findClip)
+                // (asked for in root.settle())
                 readonly property bool wanted: theme.trailerMode > 0 && clipUrl !== "" && !root.isLaunching
                                                && !theme.highContrastGameMenu && root.visible
                                                && Qt.application.state === Qt.ApplicationActive
@@ -494,15 +555,14 @@ FocusScope {
                 opacity: 0
             }
 
-            AnimatedImage {
+            GameArt {
                 id: logo
                 width: zone1.width / 1.5
                 height: zone1.height / 1.5
-                source: theme.getAssetSource("logo", theme.currentGame)
-                fillMode: Image.PreserveAspectFit
+                raw: theme.getAssetSource("logo", theme.currentGame)
+                drawn: Qt.size(0, 448)
                 anchors.centerIn: zone1
                 visible: !theme.highContrastLogo
-                playing: visible && status === AnimatedImage.Ready && (api.memory.has("animatedCovers") ? api.memory.get("animatedCovers") : false)
                 z: 100
             }
 
@@ -1153,7 +1213,8 @@ FocusScope {
         width: (zone3.width - 120) / scale
         height: Math.max(0, zone3.height - (zone3Tabs.y + zone3Tabs.height) - 80) / scale
         visible: zone3Tabs.currentIndex === root.achievementsTab
-        game: theme ? theme.currentGame : null
+        opacity: root.settled ? 1 : 0
+        game: root.settledGame
         onTabFocusRequested: root.leaveAchievements()
         onLoginRequested: { theme.loginReturnPage = 8; theme.openPage(13) } // DECKOS: our RA sign-in page
     }
@@ -1170,7 +1231,9 @@ FocusScope {
             topMargin: 40
         }
         visible: zone3Tabs.currentIndex === 0
-        game: theme ? theme.currentGame : null
+        opacity: root.settled ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+        game: root.settledGame
         achievements: raSection._achievements
         raLoggedIn: raSection._hasCredentials || raSection._source !== "ra" // DECKOS: GoldBerg / trophies need no login
         raLoading: raSection._loading || raSection._searching
@@ -1186,7 +1249,8 @@ FocusScope {
                         left: zone3.left; right: zone3.right; top: zone3Tabs.bottom
                         leftMargin: 60; rightMargin: 60; topMargin: 40
                     }
-                    game: theme ? theme.currentGame : null
+                    game: root.settledGame
+                    opacity: root.settled ? 1 : 0
                     active: root.visible && zone3Tabs.currentIndex === 1
                     visible: zone3Tabs.currentIndex === 1
                     onLeave: root.goToZone(2)
@@ -1230,12 +1294,11 @@ FocusScope {
                                 visible: false
                             }
 
-                            AnimatedImage {
+                            GameArt {
                                 id: posterImage
                                 anchors.fill: parent
-                                source: theme.getAssetSource("poster", theme.currentGame)
-                                fillMode: Image.PreserveAspectFit
-                                mipmap: true
+                                raw: gameInfoContent.visible ? theme.getAssetSource("poster", theme.currentGame) : "" // only once the tab is open
+                                drawn: Qt.size(512, 0)
 
                                 layer.enabled: theme.roundedCovers
                                 layer.effect: OpacityMask {
@@ -1243,7 +1306,7 @@ FocusScope {
                                 }
 
                                 Rectangle {
-                                    visible: posterImage.source === ""
+                                    visible: posterImage.raw === ""
                                     anchors.fill: parent
                                     color: "#333"
                                     radius: theme.roundedCovers ? 24 : 0
@@ -1347,22 +1410,17 @@ FocusScope {
                 }
             }
 
+            // DECKOS: the hero mirrored under the page. It shows through the grey below at 4 %, so a tiny copy
+            // stretched out does what decoding the whole hero again and blurring it (radius 100) did
             Image {
                 id: menuBackgroundBlur
                 width: flick.contentWidth
                 anchors.bottom: zone3.bottom
                 anchors.top: zone2.top
                 fillMode: Image.PreserveAspectCrop
-                source: zone1.source
-                opacity: 1
-                z: -1
-                visible: false
-            }
-
-            FastBlur {
-                anchors.fill: menuBackgroundBlur
-                source: menuBackgroundBlur
-                radius: 100
+                source: theme.thumb(zone1.raw)
+                sourceSize.width: 128
+                asynchronous: true
                 visible: !theme.highContrastGameMenu
                 transform: Scale {
                     origin.x: menuBackgroundBlur.width / 2
@@ -1549,17 +1607,15 @@ FocusScope {
                 height: parent.height * 0.9
                 anchors.centerIn: parent
 
-                AnimatedImage{
+                GameArt {
                     id: gameLogoLS
-                    visible: source != "" && !theme.highContrastLogo
+                    visible: raw !== "" && !theme.highContrastLogo
                     anchors.fill: parent
-                    source: theme.getAssetSource("logo", theme.currentGame)
-                    fillMode: Image.PreserveAspectFit
-                    smooth: true
-                    mipmap: true
+                    raw: logo.raw
+                    drawn: logo.drawn // the same picture, decoded once
 
                     Text {
-                        visible: gameLogoLS.status !== Image.Ready || gameLogoLS.source == ""
+                        visible: !gameLogoLS.ready
                         anchors.fill: parent
                         text: theme.currentGame && theme.currentGame.title ? theme.currentGame.title : "Game"
                         color: "white"
@@ -1757,18 +1813,7 @@ FocusScope {
         NumberAnimation { target: themeLogo; property: "opacity"; to: 0; duration: 500; easing.type: Easing.InOutQuad }
         NumberAnimation { target: themeLogo; property: "scale"; to: 0; duration: 500; easing.type: Easing.InOutQuad }
 
-        onFinished: {
-            themeLogo.playing = false
-            zoneGameInfoLS.animMargin = Math.round(root.height * 0.1)
-            lineTop.offset = Math.round(-root.height * 0.1)
-            lineBottom.offset = Math.round(-root.height * 0.1)
-            zoneLaunchStatus.animMargin = Math.round(root.height * 0.3)
-
-            zone2.y = undefined
-            zone2_5.y = undefined
-            zone3.y = undefined
-            logo.y = undefined
-        }
+        onFinished: root.launchLookOff()
     }
 
     /* ================= TOP BAR ================= */
@@ -2783,8 +2828,17 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: 150 } }
 
         property int currentButtonIndex: 0
-        property var buttons: [favoriteButton, collectionButton, propertiesButton, artworkButton, cancelButton1]
-        readonly property int lastButton: 5
+        property var buttons: [favoriteButton, collectionButton, propertiesButton, artworkButton, emulatorButton, cancelButton1]
+        readonly property int lastButton: 6 // Cancel
+        // DECKOS: the app the game starts in; {} for an Android app: no Open Game Settings then (row 5)
+        property var emulator: ({})
+        function openEmulator() {
+            var g = currentFocusedGame, name = emulator.name
+            root.toggleOptionsMenu()
+            sAccept.play()
+            var err = g ? deckos.openGameEmulator(g) : ""
+            if (err !== "") theme.notify({ id: "emulator", icon: "↓", title: name + " not opened", text: err, timeout: 6000 })
+        }
 
         Item {
             id: optionsOverlay
@@ -2812,7 +2866,7 @@ FocusScope {
 
         Rectangle {
             width: 550
-            height: 500 // DECKOS: 5 rows (Add to collection...)
+            height: optionsMenu.emulator.package ? 600 : 500 // DECKOS: 5 or 6 rows of 100
             anchors.centerIn: parent
             color: "#181B20"
 
@@ -2837,7 +2891,7 @@ FocusScope {
                 Rectangle {
                     id: favoriteButton
                     width: parent.width
-                    height: parent.height / 5
+                    height: 100
                     color: optionsMenu.currentButtonIndex === 1 ? "white" : "transparent"
 
                     Text {
@@ -2873,7 +2927,7 @@ FocusScope {
                 Rectangle {
                     id: collectionButton
                     width: parent.width
-                    height: parent.height / 5
+                    height: 100
                     color: optionsMenu.currentButtonIndex === 2 ? "white" : "transparent"
 
                     Text {
@@ -2900,7 +2954,7 @@ FocusScope {
                 Rectangle {
                     id: propertiesButton
                     width: parent.width
-                    height: parent.height / 5
+                    height: 100
                     color: optionsMenu.currentButtonIndex === 3 ? "white" : "transparent"
 
                     Text {
@@ -2932,7 +2986,7 @@ FocusScope {
                 Rectangle {
                     id: artworkButton
                     width: parent.width
-                    height: parent.height / 5
+                    height: 100
                     color: optionsMenu.currentButtonIndex === 4 ? "white" : "transparent"
 
                     Text {
@@ -2960,14 +3014,16 @@ FocusScope {
                     }
                 }
 
+                // DECKOS: the emulator without the game, to change its settings
                 Rectangle {
-                    id: cancelButton1
+                    id: emulatorButton
+                    visible: !!optionsMenu.emulator.package
                     width: parent.width
-                    height: parent.height / 5
+                    height: 100
                     color: optionsMenu.currentButtonIndex === 5 ? "white" : "transparent"
 
                     Text {
-                        text: "   Cancel"
+                        text: "   Open Game Settings"
                         color: optionsMenu.currentButtonIndex === 5 ? "black" : "white"
                         font.pixelSize: 35
                         font.family: bold.name
@@ -2979,6 +3035,33 @@ FocusScope {
                         onClicked: {
                             if (optionsMenu.currentButtonIndex !== 5) {
                                 optionsMenu.currentButtonIndex = 5
+                                sNav.stop(); sNav.play();
+                            } else {
+                                optionsMenu.openEmulator()
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: cancelButton1
+                    width: parent.width
+                    height: 100
+                    color: optionsMenu.currentButtonIndex === 6 ? "white" : "transparent"
+
+                    Text {
+                        text: "   Cancel"
+                        color: optionsMenu.currentButtonIndex === 6 ? "black" : "white"
+                        font.pixelSize: 35
+                        font.family: bold.name
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (optionsMenu.currentButtonIndex !== 6) {
+                                optionsMenu.currentButtonIndex = 6
                                 sNav.stop(); sNav.play();
                             } else {
                                 root.toggleOptionsMenu()
@@ -2994,14 +3077,14 @@ FocusScope {
             if (optionsMenuVisible && optionsMenu.focus) {
                 if (event.key === Qt.Key_Up) {
                     if (currentButtonIndex > 1) {
-                        currentButtonIndex--
+                        currentButtonIndex -= currentButtonIndex === 6 && !emulator.package ? 2 : 1
                         sNav.stop(); sNav.play();
                     }
                     event.accepted = true
                 }
                 else if (event.key === Qt.Key_Down) {
                     if (currentButtonIndex < lastButton) {
-                        currentButtonIndex++
+                        currentButtonIndex += currentButtonIndex === 4 && !emulator.package ? 2 : 1
                         sNav.stop(); sNav.play();
                     }
                     event.accepted = true
@@ -3020,6 +3103,8 @@ FocusScope {
                         root.toggleOptionsMenu()
                         openPage(12)
                     } else if (currentButtonIndex === 5) {
+                        openEmulator()
+                    } else if (currentButtonIndex === 6) {
                         sLeftClose.play()
                         root.toggleOptionsMenu()
                     }
@@ -3035,6 +3120,7 @@ FocusScope {
 
         onVisibleChanged: {
             if (visible) {
+                emulator = currentFocusedGame ? deckos.gameEmulatorApp(currentFocusedGame) : ({})
                 currentButtonIndex = 1
                 forceActiveFocus()
             }
@@ -3057,7 +3143,13 @@ FocusScope {
     // another game starts at the top.
     property var shownGame: null
     function resetForGame() {
-        if (isLaunching) { isLaunching = false; masterLaunchAnim.stop(); flick.interactive = true }
+        if (isLaunching || masterReverseAnim.running || mainContentArea.opacity > 0) {
+            isLaunching = false
+            coverLaunchTimer.stop()
+            masterReverseAnim.stop()
+            launchLookOff()
+            flick.interactive = true
+        }
         optionsMenuVisible = false
         closeMenuVisible = false
         stopMenuVisible = false
@@ -3067,7 +3159,9 @@ FocusScope {
         if (collectionPicker.visible) collectionPicker.close()
         if (communityViewer.visible) communityViewer.close()
         zone3Tabs.currentIndex = 0
+        flick.jump = true
         flick.contentY = 0
+        flick.jump = false
     }
     function resumePage() {
         if (theme.currentGame !== shownGame)
@@ -3079,7 +3173,7 @@ FocusScope {
         zone2.currentButtonIndex = 0
         zone2.forceActiveFocus()
         focusTimer.start()
-        openPendingTab()
+        settleTimer.restart()
     }
     // DECKOS: the PC test hook (theme.qml, DECKOS_OPEN_GAME=<title>|achievements)
     function openPendingTab() {
@@ -3099,7 +3193,7 @@ FocusScope {
         zone2.currentButtonIndex = 0
         zone2.forceActiveFocus()
         focusTimer.start()
-        openPendingTab()
+        settleTimer.start()
     }
 
     SequentialAnimation {

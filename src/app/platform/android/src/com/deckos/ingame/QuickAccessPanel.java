@@ -111,6 +111,7 @@ final class QuickAccessPanel extends FrameLayout {
     private TextView wifiState;
     private String joining = "", joinNote = "", askPassword = "";
 
+    private boolean selectDown = false;
     private int builtTab = -1;                                 // the tab whose content is on screen
     private final int[] lastRow = new int[TAB_ICONS.length];   // per tab: where the controller was in it
 
@@ -271,6 +272,12 @@ final class QuickAccessPanel extends FrameLayout {
             case KeyEvent.KEYCODE_ESCAPE:
             case KeyEvent.KEYCODE_BUTTON_MODE:
                 if (down && e.getRepeatCount() == 0) close();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_SELECT:
+                // over DeckOS Select opened it, and closes it (the release of the press that opened it doesn't)
+                if (!QuickAccessOverlay.overDeckOS()) break;
+                if (down && e.getRepeatCount() == 0) selectDown = true;
+                else if (!down && selectDown) { selectDown = false; close(); }
                 return true;
             case KeyEvent.KEYCODE_BUTTON_L1:
                 if (down) selectTab((tab + TAB_ICONS.length - 1) % TAB_ICONS.length, true);
@@ -680,7 +687,10 @@ final class QuickAccessPanel extends FrameLayout {
         if (Session.hasGame()) {
             section("Now playing");
             paragraph(Session.title + (Session.system.isEmpty() ? "" : "  ·  " + Session.system));
-            addButton("Resume game", v -> close());
+            addButton("Resume game", v -> {
+                if (QuickAccessOverlay.overDeckOS() && !Session.gameClosed) Session.resumeGame(); // it runs behind DeckOS
+                close();
+            });
         } else if (OutsideApp.present()) {
             section(OutsideApp.isLibraryGame() ? "Now playing" : "Open app");
             paragraph(OutsideApp.title() + (OutsideApp.system().isEmpty() ? "" : "  ·  " + OutsideApp.system()));

@@ -93,7 +93,7 @@ DeckSettingsPage {
         r.push({ type: "choice", label: "Controller shortcut",
                  desc: function () {
                      if (!android) return "Android only"
-                     if (ig.shortcutRunning) return "Opens the menu over any game"
+                     if (ig.shortcutRunning) return "Opens the menu over any game and in DeckOS, where Select alone does too"
                      return ig.shortcutEnabled ? "On, but Android hasn't started it - Settings › Permissions and Access"
                                                : "Needs DeckOS's accessibility service - Settings › Permissions and Access"
                  },

@@ -24,5 +24,6 @@ class AndroidAppIconProvider : public QQuickImageProvider {
 public:
     AndroidAppIconProvider();
 
-    QPixmap requestPixmap(const QString&, QSize*, const QSize&) override;
+    // DECKOS: an image, not a pixmap: Qt loads pixmaps on the interface's thread even for `asynchronous: true`
+    QImage requestImage(const QString&, QSize*, const QSize&) override;
 };

@@ -3,6 +3,16 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+- **Opening Settings › Storage no longer freezes the interface.** App icons load in the background (everywhere in DeckOS), PC game folders aren't searched on the way in, and only the rows on screen are made. The last result shows at once, and measuring again starts after the page is open, at most every 2 minutes (A on a drive measures right away).
+- **Opening a game is smooth.** The page comes up at once and its pictures fade in:
+  - The hero and logo are read in the background at the size they are shown. Each was decoded twice at full size while everything stood still.
+  - PC games: their folder was searched several times on the way in. That happens in the background now, like reading trophies.
+  - Achievements, activity, community and the trailer load once the page is on screen.
+  - The page stays ready after a visit to Settings. The first game opened after that waited for the whole page to be built again.
+- **The launch screen no longer breaks up into half game page, half launch screen** before a game shows. Some emulators let DeckOS show for an instant while they start. It took that for coming back from the game: the launch screen rewound, and the session (play time, achievement pop-ups) ended. It now waits a moment to see whether it is really back.
+- **When a game can't start,** the game page is back behind the error message, instead of the launch screen staying up. (On PC this crashed DeckOS.)
+- **Quick Access opens in DeckOS too:** press Select (or your controller shortcut) and it slides in from the right. B or Select closes it. It needs no permission there.
+- **Open Game Settings:** in a game page's options (⚙), and in Properties › Game Settings. Opens the emulator the game uses, without the game, so you can change its settings.
 
 ## 0.2.6 — 2026-12-26
 - **Achievements tab on the game page is 20 % larger**, in Steam's view and in the list. The rest of the page and the sizes in Settings › General stay as they are.

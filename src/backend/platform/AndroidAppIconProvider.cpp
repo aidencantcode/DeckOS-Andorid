@@ -22,10 +22,10 @@
 
 
 AndroidAppIconProvider::AndroidAppIconProvider()
-    : QQuickImageProvider(QQuickImageProvider::Pixmap)
+    : QQuickImageProvider(QQuickImageProvider::Image)
 {}
 
-QPixmap AndroidAppIconProvider::requestPixmap(const QString& id, QSize*, const QSize&)
+QImage AndroidAppIconProvider::requestImage(const QString& id, QSize* size, const QSize& requested)
 {
     static constexpr auto JNI_CLASS = "org/pegasus_frontend/android/MainActivity";
     static constexpr auto APPICON_METHOD = "appIcon";
@@ -39,17 +39,23 @@ QPixmap AndroidAppIconProvider::requestPixmap(const QString& id, QSize*, const Q
                                                                              jni_packagename.object<jstring>());
     const auto jni_iconbytes_arr = jni_iconbytes_raw.object<jbyteArray>();
     if (!jni_iconbytes_arr)
-        return QPixmap();
+        return QImage();
 
     const auto jni_iconbytes_len = jni_env->GetArrayLength(jni_iconbytes_arr);
     if (jni_iconbytes_len <= 0)
-        return QPixmap();
+        return QImage();
 
     jbyte* const jni_iconbytes_p = jni_env->GetByteArrayElements(jni_iconbytes_arr, nullptr);
     if (!jni_iconbytes_p)
-        return QPixmap();
+        return QImage();
 
     QImage image(QImage::fromData(reinterpret_cast<const uchar*>(jni_iconbytes_p), jni_iconbytes_len, APPICON_FMT));
     jni_env->ReleaseByteArrayElements(jni_iconbytes_arr, jni_iconbytes_p, JNI_ABORT);
-    return QPixmap::fromImage(std::move(image));
+    if (size)
+        *size = image.size();
+    // no larger than it is shown (sourceSize)
+    if (requested.width() > 0 && requested.height() > 0
+        && (image.width() > requested.width() || image.height() > requested.height()))
+        return image.scaled(requested, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    return image;
 }

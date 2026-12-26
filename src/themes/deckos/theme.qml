@@ -544,10 +544,13 @@ FocusScope {
     property Item item: null
     signal loaded()
 
-    // Home, Library and the game page, once built, stay alive (hidden) until Settings is opened - a few
-    // of its options are only read when a page is built. The game page is also built ahead (prebuild),
-    // in the background a moment after start, so even the first game opens at once.
+    // Home, Library and the game page, once built, stay alive (hidden). Opening Settings drops Home and
+    // the Library: a few options are only read when they are built. The game page reads its options as it
+    // goes and stays (dropping it made the first game after Settings wait for the whole page to be built).
+    // It is also built ahead (prebuild), in the background a moment after start.
     readonly property var keepable: [0, 1, 8]
+    readonly property var keptThroughSettings: [8]
+    function survives(index) { return keptThroughSettings.indexOf(Number(index)) !== -1 }
     readonly property var dropCacheOn: [6]
     property var cached: ({}) // page index -> Item
     property var components: ({})
@@ -584,7 +587,7 @@ FocusScope {
             if (pending[index] === inc) delete pending[index]
             var obj = inc.object
             if (!obj) return
-            if (gen !== generation || cached[index]) { obj.destroy(); return } // dropped or built meanwhile
+            if ((gen !== generation && !survives(index)) || cached[index]) { obj.destroy(); return } // dropped or built meanwhile
             cached[index] = obj
             console.info("DeckOS: page " + index + " built ahead in " + (Date.now() - started) + " ms")
         }
@@ -608,14 +611,17 @@ FocusScope {
 
     function dropCache() {
         generation++
-        pending = {}
+        var kept = {}
+        for (var p in pending)
+            if (!survives(p)) delete pending[p]
         for (var k in cached) {
+            if (survives(k)) { kept[k] = cached[k]; continue }
             if (cached[k] && cached[k] !== item) {
                 cached[k].visible = false
                 cached[k].destroy()
             }
         }
-        cached = {}
+        cached = kept
     }
 
     // fromIndex: the page being left; props: initial properties for the new page

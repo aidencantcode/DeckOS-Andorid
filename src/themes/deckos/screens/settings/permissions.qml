@@ -51,7 +51,7 @@ DeckSettingsPage {
         r.push({ type: "button", label: "Controller shortcut",
                  desc: function () {
                      if (!permPage.ig || !permPage.android) return "Android's accessibility service for the button that opens Quick Access"
-                     if (permPage.ig.shortcutRunning) return "Running: the shortcut opens Quick Access over any game"
+                     if (permPage.ig.shortcutRunning) return "Running: the shortcut opens Quick Access over any game (in DeckOS it works without this)"
                      if (permPage.ig.privileged) return "DeckOS turns it on itself (AYN / Retroid, or root)"
                      if (permPage.ig.shortcutEnabled) return "Blocked: App info › ⋮ › Allow restricted settings, then again"
                      return "Android › Accessibility › DeckOS controller shortcut"

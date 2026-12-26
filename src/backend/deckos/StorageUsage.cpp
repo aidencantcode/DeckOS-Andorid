@@ -17,6 +17,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QDesktopServices>
 #include <QFileInfo>
 #include <QUrl>
@@ -28,6 +29,7 @@
 #include <QTimer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
+#include <cmath>
 
 #ifdef Q_OS_ANDROID
 #include <QtAndroidExtras/QtAndroid>
@@ -133,10 +135,33 @@ void StorageUsage::loadApps()
     auto* watcher = new QFutureWatcher<QVariantList>(this);
     connect(watcher, &QFutureWatcher<QVariantList>::finished, this, [this, watcher]() {
         watcher->deleteLater();
-        m_apps = watcher->result();
+        const QVariantList apps = watcher->result();
+        if (apps == m_apps)
+            return; // (the Library's list is built from it)
+        m_apps = apps;
         emit appsChanged();
     });
     watcher->setFuture(QtConcurrent::run([]() { return read_apps(nullptr); }));
+}
+
+struct StorageUsage::Scan {
+    QVector<QPointer<model::Game>> games;
+    int next = 0;
+    QList<Job> jobs;
+    QHash<QString, QVariantMap> played; // Android apps in the library: their play time
+    QHash<QString, QPointer<QObject>> by_key;
+};
+
+void StorageUsage::refreshIfNeeded()
+{
+    if (m_busy)
+        return;
+    bool same = m_measured > 0 && std::abs(QDateTime::currentMSecsSinceEpoch() - m_measured) < 2 * 60 * 1000
+        && static_cast<int>(m_api->allGames()->entries().size()) == m_measured_games;
+    for (auto it = m_games.cbegin(); same && it != m_games.cend(); ++it)
+        same = !it.value().isNull(); // the library was read again: other game objects
+    if (!same)
+        refresh();
 }
 
 void StorageUsage::refresh()
@@ -145,16 +170,34 @@ void StorageUsage::refresh()
         m_again = true;
         return;
     }
-    // what the interface's thread knows: the games and their files
-    QList<Job> jobs;
-    m_games.clear();
-    QHash<QString, QVariantMap> played; // Android apps in the library: their play time
-    for (model::Game* game : m_api->allGames()->entries()) {
+    m_busy = true;
+    m_progress = 0;
+    emit busyChanged();
+    const auto scan = std::make_shared<Scan>();
+    for (model::Game* game : m_api->allGames()->entries())
+        scan->games << QPointer<model::Game>(game);
+    collect(scan);
+}
+
+void StorageUsage::collect(const std::shared_ptr<Scan>& scan)
+{
+    QElapsedTimer time;
+    time.start();
+    while (scan->next < scan->games.size()) {
+        if (time.elapsed() >= 4) { // the next frame first
+            QTimer::singleShot(8, this, [this, scan]() { collect(scan); });
+            return;
+        }
+        model::Game* const game = scan->games[scan->next++];
+        if (!game) { // the library was read again meanwhile: once more after this
+            m_again = true;
+            continue;
+        }
         Job job;
         QString key;
         for (const model::GameFile* f : game->filesModel()->entries()) {
             if (f->uri().startsWith(QLatin1String("android:"))) {
-                played.insert(f->uri().mid(8), { { QStringLiteral("playSeconds"), game->playTime() },
+                scan->played.insert(f->uri().mid(8), { { QStringLiteral("playSeconds"), game->playTime() },
                     { QStringLiteral("lastPlayed"), game->lastPlayed().isValid() ? double(game->lastPlayed().toMSecsSinceEpoch()) : 0.0 } });
                 continue;
             }
@@ -180,14 +223,20 @@ void StorageUsage::refresh()
             { QStringLiteral("playSeconds"), game->playTime() }, { QStringLiteral("image"), image }, { QStringLiteral("icon"), QString() },
             { QStringLiteral("package"), QString() }, { QStringLiteral("drive"), driveOf(job.folder.isEmpty() ? key : job.folder) },
         };
-        m_games.insert(key, game);
-        jobs << job;
+        scan->by_key.insert(key, game);
+        scan->jobs << job;
     }
+    m_games = scan->by_key;
+    m_measured_games = scan->games.size();
+    measure(scan);
+}
+
+void StorageUsage::measure(const std::shared_ptr<Scan>& scan)
+{
+    const QList<Job> jobs = scan->jobs;
+    const QHash<QString, QVariantMap> played = scan->played;
     const QStringList roms = m_library->romFolders();
     const int run = m_run.fetchAndAddRelaxed(1) + 1;
-    m_busy = true;
-    m_progress = 0;
-    emit busyChanged();
 
     auto* watcher = new QFutureWatcher<Result>(this);
     connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher]() {
@@ -195,13 +244,16 @@ void StorageUsage::refresh()
         const Result r = watcher->result();
         m_items = r.items;
         m_drives = r.drives;
+        const bool new_apps = m_apps != r.apps;
         m_apps = r.apps;
         m_exact = r.exact;
+        m_measured = QDateTime::currentMSecsSinceEpoch();
         m_busy = false;
         m_progress = 1;
         emit busyChanged();
         emit changed();
-        emit appsChanged();
+        if (new_apps)
+            emit appsChanged();
         if (m_again) {
             m_again = false;
             refresh();
@@ -280,6 +332,43 @@ void StorageUsage::refresh()
         }
         return r;
     }));
+}
+
+int StorageUsage::arrange(const QString& drive, int kind, int sort)
+{
+    struct Row { int index; double size, played, last; QString title; };
+    QVector<Row> rows;
+    rows.reserve(m_items.size());
+    for (int i = 0; i < m_items.size(); i++) {
+        const QVariantMap m = m_items[i].toMap();
+        const bool app = m.value(QStringLiteral("kind")).toString() == QLatin1String("app");
+        if ((kind == 1 && app) || (kind == 2 && !app))
+            continue;
+        if (!drive.isEmpty() && m.value(QStringLiteral("drive")).toString() != drive)
+            continue;
+        rows << Row { i, m.value(QStringLiteral("size")).toDouble(), m.value(QStringLiteral("playSeconds")).toDouble(),
+                      m.value(QStringLiteral("lastPlayed")).toDouble(), m.value(QStringLiteral("title")).toString().toLower() };
+    }
+    std::stable_sort(rows.begin(), rows.end(), [sort](const Row& a, const Row& b) {
+        if (sort == 1 && a.played != b.played) return a.played > b.played;
+        if (sort == 2 && a.played != b.played) return a.played < b.played;
+        if (sort == 2 && a.last != b.last) return a.last < b.last;
+        if (sort == 3 && a.last != b.last) return a.last > b.last;
+        if (sort != 4 && a.size != b.size) return a.size > b.size;
+        return QString::localeAwareCompare(a.title, b.title) < 0;
+    });
+    m_order.clear();
+    m_order.reserve(rows.size());
+    for (const Row& r : qAsConst(rows))
+        m_order << r.index;
+    return m_order.size();
+}
+
+QVariantMap StorageUsage::row(int index) const
+{
+    if (index < 0 || index >= m_order.size() || m_order[index] >= m_items.size())
+        return QVariantMap();
+    return m_items[m_order[index]].toMap();
 }
 
 QObject* StorageUsage::game(const QString& key) const { return m_games.value(key).data(); }
