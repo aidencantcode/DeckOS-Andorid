@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.6 — 2026-12-26
 - **Achievements tab on the game page is 20 % larger**, in Steam's view and in the list. The rest of the page and the sizes in Settings › General stay as they are.
 - **Going from section to section in Settings is smooth.** The list moves at once and a page is built only when you stop on it, in the background. Pages are also much lighter: each one built a whole on-screen keyboard and folder browser for every text field in it (Systems: seven keyboards), and now makes them when you first open one.
 - **Install GoldBerg in every game** leaves games alone that already have GoldBerg: put in by hand, part of a repack, or installed by DeckOS. The result says how many it skipped.
