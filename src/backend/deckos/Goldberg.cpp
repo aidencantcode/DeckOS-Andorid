@@ -271,6 +271,30 @@ QVector<Dll> find_dlls(const QString& root)
     return out;
 }
 
+bool has_goldberg(const QString& root, const QVector<Dll>& dlls)
+{
+    for (const Dll& d : dlls) {
+        if (d.kind == QLatin1String("fork") || d.kind == QLatin1String("legacy"))
+            return true;
+    }
+    // DeckOS's own install whose dlls are Valve's again (the game was updated): it may be installed anew
+    if (!manifest(root).isEmpty())
+        return false;
+    // a build dll_kind doesn't know, or the launcher that leaves the game's dll in place
+    QStringList dirs { root };
+    for (const Dll& d : dlls) {
+        const QString dir = QFileInfo(d.path).absolutePath();
+        if (!dirs.contains(dir))
+            dirs << dir;
+    }
+    for (const QString& dir : dirs) {
+        if (QFileInfo(dir + QStringLiteral("/steam_settings")).isDir()
+            || QFileInfo(dir + QStringLiteral("/ColdClientLoader.ini")).isFile())
+            return true;
+    }
+    return false;
+}
+
 quint32 find_appid(const QString& root)
 {
     if (root.isEmpty())
@@ -1488,17 +1512,28 @@ void Goldberg::installAll(const QString& folder, const QString& variant)
     const QString v = variant.isEmpty() ? m_default_variant : variant;
     setBusy(true, tr("Looking for games in %1…").arg(QFileInfo(root).fileName()));
 
-    struct Candidate { QString folder; quint32 appid; };
+    struct Candidate { QString folder; quint32 appid; bool has; };
     auto* watcher = new QFutureWatcher<QVector<Candidate>>(this);
     connect(watcher, &QFutureWatcher<QVector<Candidate>>::finished, this, [this, watcher, v]() {
         const QVector<Candidate> list = watcher->result();
         watcher->deleteLater();
-        int no_id = 0;
+        int no_id = 0, has = 0;
+        for (const Candidate& c : list) {
+            if (c.has) has++;
+            else if (!c.appid) no_id++;
+        }
+        const int total = list.size() - no_id - has;
+        const QString left_alone = has == 0 ? QString()
+            : has == 1 ? tr(" 1 already had it and was left alone.") : tr(" %1 already had it and were left alone.").arg(has);
         auto counter = std::make_shared<int>(0);
         auto failed = std::make_shared<int>(0);
-        int jobs = 0;
         for (const Candidate& c : list) {
-            if (!c.appid) { no_id++; continue; }
+            if (c.has) {
+                Log::info(LOGTAG, LOGMSG("`%1` already has GoldBerg; left alone").arg(c.folder));
+                continue;
+            }
+            if (!c.appid)
+                continue;
             // a folder not linked to a game yet gets its own entry (its folder is the key)
             QString key;
             for (auto it = m_games.cbegin(); it != m_games.cend(); ++it) {
@@ -1511,34 +1546,35 @@ void Goldberg::installAll(const QString& folder, const QString& variant)
                 e.appid = c.appid;
                 e.title = QFileInfo(c.folder).fileName();
             }
-            jobs++;
             const QString folder = c.folder;
             const quint32 appid = c.appid;
-            const int total = list.size() - no_id; // (an estimate for the status line)
-            enqueue([this, key, folder, appid, v, counter, failed, total]() {
-                runInstall(key, QPointer<QObject>(), folder, appid, v, false, [this, counter, failed, total](bool ok) {
+            enqueue([this, key, folder, appid, v, counter, failed, total, left_alone]() {
+                runInstall(key, QPointer<QObject>(), folder, appid, v, false, [this, counter, failed, total, left_alone](bool ok) {
                     (*counter)++;
                     if (!ok) (*failed)++;
                     if (*counter >= total)
-                        setBusy(false, tr("GoldBerg installed in %1 of %2 games").arg(*counter - *failed).arg(total));
+                        setBusy(false, tr("GoldBerg installed in %1 of %2 games.").arg(*counter - *failed).arg(total) + left_alone);
                 });
             });
         }
         save();
-        if (jobs == 0)
+        if (total == 0)
             setBusy(false, list.isEmpty() ? tr("No game with a steam_api.dll in that folder")
-                                          : tr("%1 games found, but none has a steam_appid.txt: set each one's app id in its Properties › GoldBerg").arg(list.size()));
+                         : no_id == 0 ? tr("Nothing to install: every game there already has GoldBerg")
+                                      : tr("%1 games have no steam_appid.txt: set each one's app id in its Properties › GoldBerg.").arg(no_id) + left_alone);
         else if (no_id > 0)
             Log::info(LOGTAG, LOGMSG("%1 game folders have no app id; skipped").arg(no_id));
     });
     watcher->setFuture(QtConcurrent::run([root]() {
         QVector<Candidate> out;
         for (const QFileInfo& sub : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable, QDir::Name)) {
-            if (goldberg::find_dlls(sub.absoluteFilePath()).isEmpty())
+            const QVector<goldberg::Dll> dlls = goldberg::find_dlls(sub.absoluteFilePath());
+            if (dlls.isEmpty())
                 continue;
             Candidate c;
             c.folder = sub.absoluteFilePath();
             c.appid = goldberg::find_appid(c.folder);
+            c.has = goldberg::has_goldberg(c.folder, dlls);
             out << c;
         }
         return out;

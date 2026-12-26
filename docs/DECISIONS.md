@@ -552,3 +552,12 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
 ## 2026-12-26 — Opening a folder on Android
 - **Decision:** `ACTION_VIEW` on the folder's `com.android.externalstorage.documents` address with the directory type. Android's Files app opens it; other file managers may offer themselves.
 - **Limit:** a file can't be preselected, and a device without such an app gets a message with the path.
+
+## 2026-12-26 — Settings pages load after a rest, in the background
+- **Decision:** the section list moves at once. Its page is built 110 ms after the last step (at once for A, Right and a tap) by an asynchronous Loader, and slides in when ready. Keyboards and folder pickers are made on first use, a row makes only the control it has, and rows past the first 12 follow a few per frame. The log has each page's build time ("Settings page … in … ms").
+- **Why:** every section passed was built with the interface standing still: 70–100 ms on the PC, 419 ms for Systems (seven full on-screen keyboards). Now 35–60 ms, spread over frames.
+- **Alternatives:** keeping every visited page alive (hidden pages would go on rebuilding their rows, and their refresh on opening would be lost).
+
+## 2026-12-26 — "Install GoldBerg in every game" skips games that have it
+- **Decision:** a folder counts as having GoldBerg when a steam_api dll is a GoldBerg build, or there is a `steam_settings` folder or `ColdClientLoader.ini` DeckOS didn't put there (`goldberg::has_goldberg`). Nothing in it is touched. DeckOS's own installs are skipped too, unless a game update brought Steam's dll back.
+- **Limit:** updating GoldBerg in games that have it is per game (Properties › GoldBerg). Another Steam emulator's dll still gets replaced, with a backup.

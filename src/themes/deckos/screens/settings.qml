@@ -54,7 +54,33 @@ FocusScope {
         animDirection = newIndex > activeMenuIndex ? 1 : -1;
         activeMenuIndex = newIndex;
         nextSource = left.buttons[newIndex].qmlSource;
-        pageTransitionAnim.restart();
+        // DECKOS: the list moves at once. The page is only built when the selection has rested on it, and in
+        // the background: every section passed on the way was built, with the interface standing still
+        pageIn.stop()
+        if (!pageOut.running && contentLoader.opacity > 0.1) pageOut.restart()
+        restTimer.restart()
+    }
+    property string shownSource: "settings/general.qml"
+    property real loadStart: 0
+    Timer { id: restTimer; interval: 110; onTriggered: root.showPage() }
+    function showPage() {
+        restTimer.stop()
+        if (nextSource === "") return
+        if (nextSource === shownSource) { // stepped away and back
+            if (contentLoader.status !== Loader.Loading) { pageOut.stop(); pageIn.restart() }
+            return
+        }
+        shownSource = nextSource
+        loadStart = Date.now()
+        contentLoader.asynchronous = true
+        contentLoader.source = nextSource
+    }
+    // A, Right or a tap: the page now, not the one shown before it
+    function settlePage() { if (restTimer.running) showPage() }
+    // the selected section's own page, also when a page without one is shown (Hidden apps)
+    function showSection() {
+        nextSource = left.buttons[activeMenuIndex].qmlSource
+        showPage()
     }
 
     // DECKOS: open a section directly (theme.openSettingsPage, e.g. from the profile in the side menu)
@@ -63,11 +89,17 @@ FocusScope {
         for (var i = 0; i < left.buttons.length; i++) {
             if (left.buttons[i].qmlSource === source) {
                 switchPage(i)
+                showSection()
                 activeZone = 1
                 goToZone(1)
                 return
             }
         }
+        // a page without a section of its own (settings/hidden.qml, from Library)
+        nextSource = source
+        showPage()
+        activeZone = 1
+        goToZone(1)
     }
     // DECKOS: `theme` is set while the page is being created, before the section buttons exist: wait a tick
     onThemeChanged: Qt.callLater(openPendingSection)
@@ -255,6 +287,7 @@ FocusScope {
                                 if (activeMenuIndex !== btnRoot.buttonIndex) {
                                     switchPage(btnRoot.buttonIndex)
                                 }
+                                showSection()
                                 activeZone = 0
                                 goToZone(1)
                                 sNav.stop(); sNav.play()
@@ -309,34 +342,17 @@ FocusScope {
                     source: "settings/general.qml"
                 }
 
-                SequentialAnimation {
-                    id: pageTransitionAnim
-                    
-                    // 1. Старая страница уходит (на 5% высоты) со снижением Opacity
-                    ParallelAnimation {
-                        NumberAnimation { target: contentLoader; property: "opacity"; to: 0.1; duration: 60; easing.type: Easing.InOutQuad }
-                        NumberAnimation { 
-                            target: contentLoader; 
-                            property: "y"; 
-                            to: animDirection === 1 ? -rightZone.height * 0.05 : rightZone.height * 0.05; 
-                            duration: 60;
-                            easing.type: Easing.InOutQuad 
-                        }
-                    }
-                    
-                    // 2. Подмена источника и установка начальной позиции для новой страницы (противоположные 5%)
-                    ScriptAction {
-                        script: {
-                            contentLoader.source = nextSource
-                            contentLoader.y = animDirection === 1 ? rightZone.height * 0.05 : -rightZone.height * 0.05
-                        }
-                    }
-                    
-                    // 3. Новая страница плавно появляется и сдвигается в 0 координату
-                    ParallelAnimation {
-                        NumberAnimation { target: contentLoader; property: "opacity"; to: 1; duration: 110; easing.type: Easing.OutQuad }
-                        NumberAnimation { target: contentLoader; property: "y"; to: 0; duration: 110; easing.type: Easing.OutQuad }
-                    }
+                // DECKOS: the old page leaves while the list moves, the new one comes in once it is built
+                ParallelAnimation {
+                    id: pageOut
+                    NumberAnimation { target: contentLoader; property: "opacity"; to: 0.1; duration: 60; easing.type: Easing.InOutQuad }
+                    NumberAnimation { target: contentLoader; property: "y"; to: animDirection === 1 ? -rightZone.height * 0.05 : rightZone.height * 0.05
+                                      duration: 60; easing.type: Easing.InOutQuad }
+                }
+                ParallelAnimation {
+                    id: pageIn
+                    NumberAnimation { target: contentLoader; property: "opacity"; to: 1; duration: 110; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: contentLoader; property: "y"; to: 0; duration: 110; easing.type: Easing.OutQuad }
                 }
             }
 
@@ -354,6 +370,13 @@ FocusScope {
                 contentLoader.item &&
                 contentLoader.item.hasOwnProperty("activeItemIndex")) {
                 contentLoader.item.activeItemIndex = 0
+            }
+            if (root.loadStart > 0 && contentLoader.status !== Loader.Loading && contentLoader.status !== Loader.Null) {
+                console.info("DeckOS: Settings page " + root.shownSource + " in " + (Date.now() - root.loadStart) + " ms")
+                pageOut.stop()
+                contentLoader.y = animDirection === 1 ? rightZone.height * 0.05 : -rightZone.height * 0.05
+                contentLoader.opacity = 0.1
+                pageIn.restart()
             }
         }
     }
@@ -423,6 +446,8 @@ FocusScope {
     else if (event.key === Qt.Key_Right) {
         if (activeZone === 0) {
             activeZone = 1
+            settlePage() // (a page still loading starts at its first row by itself)
+            page = contentLoader.item
             if (page && page.hasOwnProperty("activeItemIndex")) {
                 page.activeItemIndex = 0
             }
@@ -438,7 +463,7 @@ FocusScope {
     else if (api.keys.isAccept(event) || event.key === Qt.Key_Return) {
         if (activeZone === 0) {
             if (activeMenuIndex >= 0 && left.buttons.length > activeMenuIndex) {
-                contentLoader.source = left.buttons[activeMenuIndex].qmlSource
+                showSection()
                 activeZone = 1
             }
         } else if (activeZone === 1 && page && page.hasOwnProperty("handleAccept")) {

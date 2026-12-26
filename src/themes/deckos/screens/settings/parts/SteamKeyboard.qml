@@ -20,12 +20,14 @@ FocusScope {
     signal accepted()
 
     property bool opened: false
+    property bool wanted: false // the keys (some 70, a few items each) are only made once the keyboard is first used
     property bool caps: false
     property bool shift: false
     property int r: 2
     property int c: 5
 
     function show(initial) {
+        wanted = true
         if (initial !== undefined) text = initial || ""
         cursorPosition = text.length
         r = 2; c = 5
@@ -156,7 +158,7 @@ FocusScope {
             spacing: 4
 
             Repeater {
-                model: kb.rows.length
+                model: kb.wanted ? kb.rows.length : 0
                 delegate: Row {
                     id: keyRow
                     readonly property int rowIndex: index

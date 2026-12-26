@@ -102,10 +102,26 @@ Item {
         _lastIndex = activeItemIndex
         ensureVisible()
     }
-    onRowsChanged: fixIndex(1)
-    Component.onCompleted: fixIndex(1)
+    onRowsChanged: { fillRows(Math.max(firstRows, rowModel.count)); fixIndex(1) }
+    Component.onCompleted: { fillRows(firstRows); fixIndex(1) }
+
+    // A screenful of rows at once, the rest a few per frame: a long page opens as fast as a short one.
+    // (a ListModel: with a plain number every change of the row count made all of them again)
+    readonly property int firstRows: 12
+    ListModel { id: rowModel }
+    function fillRows(upTo) {
+        if (rowModel.count > rows.length) rowModel.remove(rows.length, rowModel.count - rows.length)
+        var want = Math.min(rows.length, upTo)
+        while (rowModel.count < want) rowModel.append({ made: true })
+        fillTimer.running = rowModel.count < rows.length
+    }
+    Timer { id: fillTimer; interval: 16; repeat: true; onTriggered: page.fillRows(rowModel.count + 3) }
 
     function ensureVisible() {
+        if (activeItemIndex >= rowModel.count && activeItemIndex < rows.length) {
+            fillRows(activeItemIndex + 1)
+            column.forceLayout()
+        }
         var item = repeater.itemAt(activeItemIndex)
         if (!item) return
         var first = nearestSelectable(0, 1) === activeItemIndex
@@ -154,9 +170,9 @@ Item {
 
             Repeater {
                 id: repeater
-                // an int model: handing the array itself to the Repeater would copy each row into a
-                // QVariantMap and drop its functions (value/toggle/...)
-                model: page.rows.length
+                // (handing the array itself to the Repeater would copy each row into a QVariantMap and
+                // drop its functions: value/toggle/...)
+                model: rowModel
 
                 delegate: Item {
                     id: rowItem
@@ -167,6 +183,7 @@ Item {
                     readonly property string descText: typeof row.desc === "function" ? row.desc() : (row.desc || "")
                     // DECKOS: value() or a plain value
                     readonly property var val: typeof row.value === "function" ? row.value() : row.value
+                    readonly property string valText: (row.type === "button" || row.type === "info") && val !== undefined && val !== null ? String(val) : ""
                     readonly property string iconSrc: typeof row.icon === "function" ? row.icon() : (row.icon || "")
                     readonly property string letter: row.letter || ""
                     readonly property bool hasIcon: !isSection && (iconSrc !== "" || letter !== "")
@@ -210,29 +227,32 @@ Item {
                     }
 
                     // DECKOS: the app's icon, or a letter tile
-                    Rectangle {
+                    Loader {
                         id: iconTile
-                        visible: rowItem.hasIcon
-                        width: 60; height: 60; radius: 10
+                        active: rowItem.hasIcon
+                        width: 60; height: 60
                         anchors.left: parent.left
                         anchors.leftMargin: 18
                         anchors.verticalCenter: parent.verticalCenter
-                        color: iconImage.status === Image.Ready ? "transparent" : "#3D4450"
-                        Text {
-                            visible: iconImage.status !== Image.Ready
-                            anchors.centerIn: parent
-                            text: rowItem.letter !== "" ? rowItem.letter : String(row.label || "?").charAt(0).toUpperCase()
-                            color: "white"
-                            font.pixelSize: 28
-                            font.family: bold.name
-                        }
-                        Image {
-                            id: iconImage
-                            anchors.fill: parent
-                            source: rowItem.iconSrc
-                            sourceSize: Qt.size(96, 96)
-                            asynchronous: true
-                            fillMode: Image.PreserveAspectFit
+                        sourceComponent: Rectangle {
+                            radius: 10
+                            color: iconImage.status === Image.Ready ? "transparent" : "#3D4450"
+                            Text {
+                                visible: iconImage.status !== Image.Ready
+                                anchors.centerIn: parent
+                                text: rowItem.letter !== "" ? rowItem.letter : String(rowItem.row.label || "?").charAt(0).toUpperCase()
+                                color: "white"
+                                font.pixelSize: 28
+                                font.family: bold.name
+                            }
+                            Image {
+                                id: iconImage
+                                anchors.fill: parent
+                                source: rowItem.iconSrc
+                                sourceSize: Qt.size(96, 96)
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectFit
+                            }
                         }
                     }
 
@@ -300,78 +320,91 @@ Item {
                         }
                     }
 
-                    Item {
+                    // what the row has on the right, and only that: made for its type
+                    Loader {
                         id: rightSide
-                        visible: !rowItem.isSection
                         opacity: rowItem.on ? 1.0 : 0.45
                         anchors.right: parent.right
                         anchors.rightMargin: 22
                         anchors.verticalCenter: parent.verticalCenter
                         height: parent.height
-                        width: row.type === "toggle" ? 58
-                             : row.type === "choice" ? 340
-                             : row.type === "slider" ? Math.min(520, rowItem.width * 0.45)
-                             : valueText.text !== "" ? Math.min(valueText.implicitWidth + 40, rowItem.width * 0.45)
+                        width: rowItem.row.type === "toggle" ? 58
+                             : rowItem.row.type === "choice" ? 340
+                             : rowItem.row.type === "slider" ? Math.min(520, rowItem.width * 0.45)
+                             : rowItem.valText !== "" && item ? Math.min(item.wanted + 40, rowItem.width * 0.45)
                              : 40
+                        sourceComponent: rowItem.row.type === "toggle" ? switchPart
+                                       : rowItem.row.type === "choice" ? choicePart
+                                       : rowItem.row.type === "slider" ? sliderPart
+                                       : rowItem.row.type === "button" || rowItem.valText !== "" ? valuePart : null
+                    }
 
-                        Rectangle { // switch
-                            visible: row.type === "toggle"
-                            width: 58; height: 33; radius: 17
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: rowItem.val === true ? page.accent : rowItem.active ? "#5d6472" : "#3d4450"
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                    Component {
+                        id: switchPart
+                        Item {
                             Rectangle {
-                                width: 33; height: 33; radius: 17
-                                color: "white"
-                                x: rowItem.val === true ? parent.width - width : 0
-                                Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                width: 58; height: 33; radius: 17
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: rowItem.val === true ? page.accent : rowItem.active ? "#5d6472" : "#3d4450"
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Rectangle {
+                                    width: 33; height: 33; radius: 17
+                                    color: "white"
+                                    x: rowItem.val === true ? parent.width - width : 0
+                                    Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                }
                             }
                         }
-
-                        Rectangle { // choice box with arrows
-                            visible: row.type === "choice"
-                            width: parent.width; height: 50
-                            anchors.verticalCenter: parent.verticalCenter
-                            radius: 3
-                            color: rowItem.active ? "#67707b" : "#3d4450"
-                            Text {
-                                text: "◀"
-                                visible: rowItem.active
-                                color: "white"; font.pixelSize: 16
-                                anchors.left: parent.left; anchors.leftMargin: 14
+                    }
+                    Component {
+                        id: choicePart // a box with arrows
+                        Item {
+                            Rectangle {
+                                width: parent.width; height: 50
                                 anchors.verticalCenter: parent.verticalCenter
-                            }
-                            Text {
-                                text: row.type === "choice" && rowItem.val !== undefined ? String(rowItem.val) : ""
-                                color: "white"
-                                font.pixelSize: 22
-                                font.family: bold.name
-                                width: parent.width - 76
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                anchors.centerIn: parent
-                            }
-                            Text {
-                                text: "▶"
-                                visible: rowItem.active
-                                color: "white"; font.pixelSize: 16
-                                anchors.right: parent.right; anchors.rightMargin: 14
-                                anchors.verticalCenter: parent.verticalCenter
+                                radius: 3
+                                color: rowItem.active ? "#67707b" : "#3d4450"
+                                Text {
+                                    text: "◀"
+                                    visible: rowItem.active
+                                    color: "white"; font.pixelSize: 16
+                                    anchors.left: parent.left; anchors.leftMargin: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: rowItem.val !== undefined ? String(rowItem.val) : ""
+                                    color: "white"
+                                    font.pixelSize: 22
+                                    font.family: bold.name
+                                    width: parent.width - 76
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                    anchors.centerIn: parent
+                                }
+                                Text {
+                                    text: "▶"
+                                    visible: rowItem.active
+                                    color: "white"; font.pixelSize: 16
+                                    anchors.right: parent.right; anchors.rightMargin: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
                             }
                         }
-
-                        Item { // slider
+                    }
+                    Component {
+                        id: sliderPart
+                        Item {
                             id: slider
-                            visible: row.type === "slider"
-                            anchors.fill: parent
-                            readonly property real part: row.type === "slider" ? Math.max(0, Math.min(1, Number(rowItem.val) || 0)) : 0
+                            property alias track: track
+                            property alias knob: knob
+                            readonly property real part: Math.max(0, Math.min(1, Number(rowItem.val) || 0))
                             Text {
                                 id: sliderText
                                 width: 92
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignRight
-                                text: row.text ? row.text() : Math.round(slider.part * 100) + "%"
+                                text: rowItem.row.text ? rowItem.row.text() : Math.round(slider.part * 100) + "%"
                                 color: "white"
                                 font.pixelSize: 22
                                 font.family: bold.name
@@ -398,31 +431,34 @@ Item {
                                 }
                             }
                         }
-
-                        // value text (button / info) and chevron
-                        Text {
-                            id: valueText
-                            visible: row.type === "button" || row.type === "info"
-                            text: (row.type === "button" || row.type === "info") && rowItem.val !== undefined && rowItem.val !== null ? String(rowItem.val) : ""
-                            color: "#c7ccd3"
-                            font.pixelSize: 21
-                            font.family: bold.name
-                            elide: Text.ElideLeft
-                            width: Math.min(implicitWidth, parent.width - (chevron.visible ? 34 : 0))
-                            anchors.right: chevron.visible ? chevron.left : parent.right
-                            anchors.rightMargin: chevron.visible ? 14 : 0
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            id: chevron
-                            visible: row.type === "button"
-                            text: "›"
-                            color: rowItem.active ? "white" : "#8b929a"
-                            font.pixelSize: 36
-                            font.family: bold.name
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.verticalCenterOffset: -3
+                    }
+                    Component {
+                        id: valuePart // the value's text (button / info) and a button's chevron
+                        Item {
+                            readonly property real wanted: valueText.implicitWidth
+                            Text {
+                                id: valueText
+                                text: rowItem.valText
+                                color: "#c7ccd3"
+                                font.pixelSize: 21
+                                font.family: bold.name
+                                elide: Text.ElideLeft
+                                width: Math.min(implicitWidth, parent.width - (chevron.visible ? 34 : 0))
+                                anchors.right: chevron.visible ? chevron.left : parent.right
+                                anchors.rightMargin: chevron.visible ? 14 : 0
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                id: chevron
+                                visible: rowItem.row.type === "button"
+                                text: "›"
+                                color: rowItem.active ? "white" : "#8b929a"
+                                font.pixelSize: 36
+                                font.family: bold.name
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenterOffset: -3
+                            }
                         }
                     }
 
@@ -433,11 +469,12 @@ Item {
                         preventStealing: sliding
                         property bool sliding: false
                         function slide(x) {
-                            var p = mapToItem(track, x, 0)
-                            row.set(Math.max(0, Math.min(1, (p.x - knob.width / 2) / (track.width - knob.width))))
+                            var s = rightSide.item
+                            var p = mapToItem(s.track, x, 0)
+                            row.set(Math.max(0, Math.min(1, (p.x - s.knob.width / 2) / (s.track.width - s.knob.width))))
                         }
                         onPressed: {
-                            sliding = row.type === "slider" && !!row.set && rowItem.on && mapToItem(track, mouse.x, 0).x > -20
+                            sliding = row.type === "slider" && !!row.set && rowItem.on && mapToItem(rightSide.item.track, mouse.x, 0).x > -20
                             if (sliding) { activeZone = 1; page.activeItemIndex = index; slide(mouse.x) }
                         }
                         onPositionChanged: if (sliding) slide(mouse.x)

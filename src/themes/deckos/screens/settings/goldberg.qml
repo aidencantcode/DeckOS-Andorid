@@ -52,7 +52,7 @@ DeckSettingsPage {
                                                                                      : "The folder your games are in, one folder per game (the .exe and its files)" },
                  activate: function () { folderPicker.open() } })
         r.push({ type: "button", label: "Install GoldBerg in every game", accent: true,
-                 desc: "Each game folder with a steam_api.dll and a steam_appid.txt. Games without an app id: their Properties › GoldBerg",
+                 desc: "Each game folder with a steam_api.dll and a steam_appid.txt. Games that already have GoldBerg, yours or DeckOS's, are left as they are",
                  enabled: function () { return !!gbPage.gb && !gbPage.gb.busy && gbPage.gb.gamesFolder !== "" },
                  activate: function () { gbPage.message = ""; gbPage.gb.installAll(gbPage.gb.gamesFolder, "") } })
 

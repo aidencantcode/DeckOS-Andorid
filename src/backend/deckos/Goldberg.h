@@ -73,6 +73,10 @@ struct Options {
 
 /// every steam_api(64).dll under `root` (6 levels down), with what it is
 QVector<Dll> find_dlls(const QString& root);
+/// whether the game already has GoldBerg - put there by hand, by a repack or by DeckOS: one of its dlls is a
+/// GoldBerg build, or (without DeckOS's record) it has GoldBerg's settings folder or its launcher's ini.
+/// "Install GoldBerg in every game" leaves such a folder alone. `dlls` is find_dlls(root)
+bool has_goldberg(const QString& root, const QVector<Dll>& dlls);
 /// "steam", "fork", "legacy" or "other" from the file's contents
 QString dll_kind(const QString& path);
 /// the app id from a steam_appid.txt in the folder (next to a dll, in steam_settings, or the root)
@@ -136,7 +140,8 @@ public:
     Q_INVOKABLE void remove(QObject* game);
     /// Fetches the achievement list from Steam again (Steam Web API key) and writes it into the game
     Q_INVOKABLE void refreshDefinitions(QObject* game);
-    /// Installs into every game folder in `folder` that has a steam_api dll and an app id
+    /// Installs into every game folder in `folder` that has a steam_api dll and an app id, except those
+    /// that already have GoldBerg (goldberg::has_goldberg): nothing in them is touched
     Q_INVOKABLE void installAll(const QString& folder, const QString& variant = QString());
     /// Downloads (or updates) a build now
     Q_INVOKABLE void downloadBuild(const QString& variant);

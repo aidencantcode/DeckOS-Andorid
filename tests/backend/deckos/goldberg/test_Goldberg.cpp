@@ -82,6 +82,7 @@ private slots:
     void install_keeps_a_repacks_settings();
     void install_legacy();
     void install_existing();
+    void already_has_goldberg();
     void schema_to_list();
     void community_page_to_list();
     void trophy_conf();
@@ -359,6 +360,45 @@ void test_Goldberg::install_existing()
     QVERIFY(write(plain + "/steam_api64.dll", kValveDll));
     QVERIFY(!deckos::goldberg::install(plain, o, &error));
     QVERIFY(!QFileInfo::exists(plain + "/deckos_goldberg.json"));
+}
+
+void test_Goldberg::already_has_goldberg()
+{
+    using namespace deckos::goldberg;
+    QTemporaryDir tmp;
+    const auto has = [&tmp](const QString& name) { const QString r = tmp.path() + "/" + name; return has_goldberg(r, find_dlls(r)); };
+    // Steam's own dll: not yet
+    QVERIFY(write(tmp.path() + "/Plain/steam_api64.dll", kValveDll));
+    QVERIFY(write(tmp.path() + "/Plain/steam_appid.txt", "10"));
+    QVERIFY(!has("Plain"));
+    // put in by hand, either build, also deeper down
+    QVERIFY(write(tmp.path() + "/Fork/bin/x64/steam_api64.dll", kForkDll));
+    QVERIFY(has("Fork"));
+    QVERIFY(write(tmp.path() + "/Legacy/steam_api.dll", kLegacyDll));
+    QVERIFY(has("Legacy"));
+    // a build whose strings aren't known, by its settings folder; the launcher variant, by its ini
+    QVERIFY(write(tmp.path() + "/Unknown/game/steam_api64.dll", "MZ....packed...."));
+    QVERIFY(!has("Unknown"));
+    QVERIFY(write(tmp.path() + "/Unknown/game/steam_settings/steam_appid.txt", "10"));
+    QVERIFY(has("Unknown"));
+    QVERIFY(write(tmp.path() + "/Loader/bin/steam_api64.dll", kValveDll));
+    QVERIFY(write(tmp.path() + "/Loader/ColdClientLoader.ini", "[SteamClient]"));
+    QVERIFY(has("Loader"));
+
+    // DeckOS's own install counts, until an update of the game brings Steam's dll back
+    const QString build = tmp.path() + "/build";
+    QVERIFY(write(build + "/steam_api.dll", kForkDll));
+    QVERIFY(write(build + "/steam_api64.dll", kForkDll));
+    Options o;
+    o.variant = "fork";
+    o.buildDir = build;
+    o.appid = 10;
+    QString error;
+    QVERIFY2(install(tmp.path() + "/Plain", o, &error), qPrintable(error));
+    QVERIFY(has("Plain"));
+    QVERIFY(QFile::remove(tmp.path() + "/Plain/steam_api64.dll"));
+    QVERIFY(write(tmp.path() + "/Plain/steam_api64.dll", kValveDll));
+    QVERIFY(!has("Plain"));
 }
 
 void test_Goldberg::schema_to_list()

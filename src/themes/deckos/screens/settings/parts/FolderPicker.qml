@@ -23,7 +23,9 @@ FocusScope {
     signal closed()
     signal newFolderRequested(string parentPath)
 
+    property bool used: false // the list is only filled once the picker is first opened
     function open() {
+        used = true
         if (startFolder !== "") folders.cd(startFolder)
         visible = true
         list.currentIndex = 0
@@ -34,18 +36,23 @@ FocusScope {
         closed()
     }
 
-    FolderListModel {
-        id: folders
-        // folders are always listed; files only when they match (the extensions need the dot)
-        files: []
-        extensions: picker.filesMode ? picker.fileExtensions : []
+    // made when the picker is first opened: it reads the storage right away
+    readonly property var folders: folderLoader.item
+    Loader {
+        id: folderLoader
+        active: picker.used
+        sourceComponent: FolderListModel {
+            // folders are always listed; files only when they match (the extensions need the dot)
+            files: []
+            extensions: picker.filesMode ? picker.fileExtensions : []
+        }
     }
 
     // row 0 picks the folder being shown (folder mode only); the model itself lists ".." first, then
     // folders, then matching files. "/" is the virtual list of drives and cannot be picked.
     readonly property int extraRows: picker.filesMode ? 0 : (picker.allowNewFolder ? 2 : 1)
-    readonly property int rowCount: extraRows + folders.count
-    readonly property bool canUseFolder: folders.folder !== "/" && folders.folder !== ""
+    readonly property int rowCount: extraRows + (folders ? folders.count : 0)
+    readonly property bool canUseFolder: !!folders && folders.folder !== "/" && folders.folder !== ""
 
     function activate(i) {
         if (!picker.filesMode && i === 0) {
@@ -136,7 +143,7 @@ FocusScope {
         radius: 5
         color: "#23262B"
         Text {
-            text: folders.folder
+            text: folders ? folders.folder : ""
             color: "white"
             font.pixelSize: 26
             font.family: bold.name
@@ -158,7 +165,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 90
         clip: true
-        model: picker.rowCount
+        model: picker.used ? picker.rowCount : 0
         highlightMoveDuration: 120
         highlightRangeMode: ListView.ApplyRange
         preferredHighlightBegin: height * 0.2
@@ -169,7 +176,7 @@ FocusScope {
             readonly property bool isUse: !picker.filesMode && index === 0
             readonly property bool isNew: !picker.filesMode && picker.allowNewFolder && index === 1
             // reading folders.folder makes this re-evaluate after every cd() (same row count, new names)
-            readonly property var entry: folders.folder !== null && index >= picker.extraRows ? folders.get(index - picker.extraRows) : null
+            readonly property var entry: folders && folders.folder !== null && index >= picker.extraRows ? folders.get(index - picker.extraRows) : null
             readonly property bool isUp: !!entry && entry.name === ".."
             width: list.width
             height: 80

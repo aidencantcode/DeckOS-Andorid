@@ -1146,16 +1146,12 @@ FocusScope {
     // DECKOS: ACHIEVEMENTS tab content - BigScreenFE's RetroAchievements panel
     RAGameInfoSection {
         id: raSection
-        anchors {
-            left: zone3.left
-            right: zone3.right
-            top: zone3Tabs.bottom
-            bottom: zone3.bottom
-            leftMargin: 60
-            rightMargin: 60
-            topMargin: 40
-            bottomMargin: 40
-        }
+        anchors { left: zone3.left; top: zone3Tabs.bottom; leftMargin: 60; topMargin: 40 }
+        // both views (Steam's and the list) 20 % larger than the rest of the page; the same space as before
+        scale: 1.2
+        transformOrigin: Item.TopLeft
+        width: (zone3.width - 120) / scale
+        height: Math.max(0, zone3.height - (zone3Tabs.y + zone3Tabs.height) - 80) / scale
         visible: zone3Tabs.currentIndex === root.achievementsTab
         game: theme ? theme.currentGame : null
         onTabFocusRequested: root.leaveAchievements()
