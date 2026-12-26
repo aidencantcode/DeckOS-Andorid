@@ -47,7 +47,7 @@ final class HudView extends View {
     private Stats.Snapshot snap = new Stats.Snapshot();
     private long sessionStart = System.currentTimeMillis();
     private float fps = Float.NaN;   // NaN: not shown
-    private String profile = "";     // AYN / Retroid mode and fan
+    private String profile = "";     // AYN / Retroid mode, fan and underclock
     private final float[] history = new float[60];
     private int historyCount = 0;
 

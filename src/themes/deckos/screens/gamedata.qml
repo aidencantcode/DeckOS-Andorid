@@ -104,7 +104,7 @@ FocusScope {
         Rectangle {
             id: background
             anchors.fill: parent
-            color: "#0F1318"
+            color: "#1a1c21"
         }
 
         Row {
@@ -117,7 +117,7 @@ FocusScope {
                 id: left
                 width: parent.width * 0.26
                 height: parent.height
-                color: "#23262B"
+                color: "#2b2d33"
 
                 property var buttons: []
 
@@ -244,7 +244,7 @@ FocusScope {
                 width: parent.width * 0.74
                 height: parent.height - topBar.height
                 anchors.verticalCenter: parent.verticalCenter
-                color: "#0F1318"
+                color: "#1a1c21"
                 clip: false // ВАЖНО: обрезает контент при анимации за пределами зоны
 
 
@@ -438,9 +438,7 @@ FocusScope {
 
         Rectangle {
             anchors.fill: parent
-            color: leftBar.isOpen || topButtonsRow.focus
-                   ? Qt.rgba(0, 0, 0, 1.0)
-                   : Qt.rgba(0, 0, 0, 0.85)
+            color: leftBar.isOpen ? Qt.rgba(0, 0, 0, 1.0) : Qt.rgba(0, 0, 0, 0) // DECKOS: no bar, as in settings.qml
             Behavior on color { ColorAnimation { duration: 200 } }
             z: -1
         }
@@ -765,13 +763,15 @@ FocusScope {
         GaussianBlur {
             anchors.fill: parent; source: bottomAreaSource
             radius: 150; samples: 64; transparentBorder: false
-            visible: theme.glassBars && !theme.highContrastBottomBar
+            visible: false
         }
-        Rectangle {
-            anchors.fill: parent; color: "black"
-            opacity: theme.highContrastBottomBar ? 1.0
-                     : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : (theme.glassBars ? 0.6 : 0.86))
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+        Rectangle { // DECKOS: Steam's bar, as in settings.qml
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0;   color: theme.highContrastBottomBar ? "black" : "#151619" }
+                GradientStop { position: 0.4; color: theme.highContrastBottomBar ? "black" : "#0d0e10" }
+            }
         }
 
         // Кнопка MENU

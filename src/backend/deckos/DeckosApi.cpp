@@ -19,6 +19,7 @@
 #include "Trophies.h"
 #include "InGame.h"
 #include "MediaLibrary.h"
+#include "Underclock.h"
 #include "UserCollections.h"
 #include "GameFiles.h"
 #include "providers/GameDataCache.h"
@@ -61,6 +62,7 @@ DeckosApi::DeckosApi(model::ApiObject* api, QObject* parent)
     , m_library(new RomLibrary(this))
     , m_ra(new RaMatcher(this))
     , m_ingame(new InGame(api, m_ra, this))
+    , m_underclock(new Underclock(this))
     , m_media(new MediaLibrary(api, this))
     , m_collections(new UserCollections(api, this))
     , m_images(new ImageCache(api, this))
@@ -192,6 +194,11 @@ QObject* DeckosApi::raObj() const
 QObject* DeckosApi::ingameObj() const
 {
     return m_ingame;
+}
+
+QObject* DeckosApi::underclockObj() const
+{
+    return m_underclock;
 }
 
 QVariantList DeckosApi::gameScreenshots(QObject* obj, int limit) const

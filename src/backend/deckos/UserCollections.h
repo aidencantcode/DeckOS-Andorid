@@ -74,6 +74,14 @@ public:
     /// every collection for the picker, by name: { name, member (the game is in it), mine (put there by
     /// the user, so it can be taken out), count (games in it) }
     Q_INVOKABLE QVariantList forGame(QObject* game) const;
+    /// DECKOS: an installed Android app's entry in the library, also when all its collections are hidden
+    /// (add() then brings it back into the library). null: hidden itself, or installed since the last load -
+    /// showInCollection("uri:android:<package>", ...) puts those in
+    Q_INVOKABLE QObject* appGame(const QString& package) const;
+
+    /// the picker's rows (as forGame) for an app without an entry
+    Q_INVOKABLE QVariantList forApp(const QString& package) const;
+
     /// puts the game into the collection called so: an existing one (any case) or a new one.
     /// "" when done, else what's wrong, to show
     Q_INVOKABLE QString add(QObject* game, const QString& name);

@@ -52,20 +52,8 @@ void ApiObject::setGameData(std::vector<model::Collection*>&& collections, std::
     Q_ASSERT(m_all_games && m_all_games->entries().empty());
     Q_ASSERT(m_collections && m_collections->entries().empty());
 
-    for (model::Game* const game : qAsConst(games)) {
-        game->moveToThread(thread());
-        game->setParent(this);
-
-        connect(game, &model::Game::launchFileSelectorRequested,
-                this, &ApiObject::onGameFileSelectorRequested);
-        connect(game, &model::Game::favoriteChanged,
-                this, &ApiObject::onGameFavoriteChanged);
-
-        for (model::GameFile* const gamefile : game->filesModel()->entries()) {
-            connect(gamefile, &model::GameFile::launchRequested,
-                    this, &ApiObject::onGameFileLaunchRequested);
-        }
-    }
+    for (model::Game* const game : qAsConst(games))
+        adoptGame(game);
 
     for (model::Collection* const coll : qAsConst(collections)) {
         coll->moveToThread(thread());
@@ -77,6 +65,32 @@ void ApiObject::setGameData(std::vector<model::Collection*>&& collections, std::
 
     Log::info(LOGMSG("%1 games found").arg(m_all_games->count()));
     emit gamedataReady();
+}
+
+void ApiObject::adoptGame(model::Game* game)
+{
+    game->moveToThread(thread());
+    game->setParent(this);
+
+    connect(game, &model::Game::launchFileSelectorRequested,
+            this, &ApiObject::onGameFileSelectorRequested);
+    connect(game, &model::Game::favoriteChanged,
+            this, &ApiObject::onGameFavoriteChanged);
+
+    for (model::GameFile* const gamefile : game->filesModel()->entries()) {
+        connect(gamefile, &model::GameFile::launchRequested,
+                this, &ApiObject::onGameFileLaunchRequested);
+    }
+}
+
+void ApiObject::addGame(model::Game* game)
+{
+    if (!game || m_all_games->contains(game))
+        return;
+    adoptGame(game);
+    std::vector<model::Game*> games = m_all_games->entries();
+    games.insert(std::upper_bound(games.begin(), games.end(), game, model::sort_games), game);
+    m_all_games->update(std::move(games));
 }
 
 void ApiObject::addCollection(model::Collection* coll)

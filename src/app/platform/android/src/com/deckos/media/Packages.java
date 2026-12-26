@@ -222,6 +222,36 @@ public final class Packages {
         }
     }
 
+    /// shows a folder in the file manager: Android's Files app takes the folder's own document address
+    public static boolean openFolder(Context ctx, String path) {
+        try {
+            path = new File(path).getCanonicalPath(); // /sdcard -> /storage/emulated/0
+            String main = android.os.Environment.getExternalStorageDirectory().getCanonicalPath();
+            String id;
+            if (path.equals(main) || path.startsWith(main + "/")) {
+                id = "primary:" + path.substring(Math.min(path.length(), main.length() + 1));
+            }
+            else if (path.startsWith("/storage/")) { // an SD card or USB drive, by its volume's name
+                String rest = path.substring("/storage/".length());
+                int slash = rest.indexOf('/');
+                id = slash < 0 ? rest + ":" : rest.substring(0, slash) + ":" + rest.substring(slash + 1);
+            }
+            else {
+                return false;
+            }
+            Uri uri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", id);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            return true;
+        }
+        catch (Exception e) {
+            Log.w(TAG, "folder " + path + ": " + e);
+            return false;
+        }
+    }
+
     /// the store that installed it ("com.android.vending" = Play Store), "" if sideloaded / unknown
     static String installerOf(Context ctx, String pkg) {
         try {

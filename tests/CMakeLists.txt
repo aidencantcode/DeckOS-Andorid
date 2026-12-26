@@ -37,6 +37,7 @@ add_subdirectory(backend/deckos/goldberg) # DECKOS
 add_subdirectory(backend/deckos/ingame) # DECKOS
 add_subdirectory(backend/deckos/ramatcher) # DECKOS
 add_subdirectory(backend/deckos/romlibrary) # DECKOS
+add_subdirectory(backend/deckos/underclock) # DECKOS
 add_subdirectory(backend/deckos/usercollections) # DECKOS
 add_subdirectory(backend/deckos/gamefiles) # DECKOS
 add_subdirectory(backend/deckos/community) # DECKOS

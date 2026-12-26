@@ -56,9 +56,11 @@ final class Immersive {
         Privileged.runScript(ctx, "immersive.sh",
             "cmd statusbar collapse\n"
             + "cmd statusbar send-disable-flag recents notification-alerts statusbar-expansion\n"
-            + "while [ -f immersive.on ] && [ -n \"$(pidof " + pkg + ")\" ]; do sleep 2; done\n"
-            // left on by a DeckOS that is gone; when it was turned off and on again meanwhile, that one's watcher counts
-            + "[ -n \"$(pidof " + pkg + ")\" ] || cmd statusbar send-disable-flag none\n");
+            + "on() { [ -f immersive.on ] && [ -n \"$(pidof " + pkg + ")\" ]; }\n"
+            + "while on; do sleep 3; done\n"
+            // off here too: DeckOS is gone, or it was turned off before this script got to turn it on
+            + "cmd statusbar send-disable-flag none\n"
+            + "on && cmd statusbar send-disable-flag recents notification-alerts statusbar-expansion\n"); // on again meanwhile
         Log.i(Session.TAG, "immersive mode on");
     }
 

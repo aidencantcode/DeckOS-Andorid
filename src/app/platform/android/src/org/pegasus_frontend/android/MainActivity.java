@@ -102,6 +102,17 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
     }
 
 
+    /// DECKOS: the apps appList() would give, in one line each: when it changes, the game index cache is outdated
+    public static String launcherApps() {
+        Intent intent = new Intent(Intent.ACTION_MAIN, null);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        java.util.TreeSet<String> names = new java.util.TreeSet<>();
+        for (ResolveInfo i : m_pm.queryIntentActivities(intent, 0))
+            names.add(i.activityInfo.packageName + "/" + i.activityInfo.name);
+        return android.text.TextUtils.join("\n", names);
+    }
+
+
     public static byte[] appIcon(String packageName) {
         Drawable drawable = null;
         try {

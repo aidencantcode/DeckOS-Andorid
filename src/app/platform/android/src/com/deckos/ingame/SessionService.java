@@ -101,7 +101,14 @@ public class SessionService extends Service {
         Session.createChannel(this);
         startForeground(NOTIFICATION_ID, buildNotification());
         statsHandler.post(sampler);
+        registerReceiver(screenOn, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON));
     }
+
+    /// back from sleep, in a game: the firmware may have put its own clock limits back
+    private final android.content.BroadcastReceiver screenOn = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) { Underclock.again(context, 2500); }
+    };
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -124,6 +131,7 @@ public class SessionService extends Service {
         destroyed = true;
         if (sInstance == this)
             sInstance = null;
+        try { unregisterReceiver(screenOn); } catch (Exception ignored) {}
         main.removeCallbacksAndMessages(null); // refreshes posted before the stop must not add a HUD again
         statsHandler.removeCallbacksAndMessages(null);
         statsHandler.post(() -> DeviceControl.fpsTick(this, false)); // stops the frame counter loop
@@ -232,12 +240,13 @@ public class SessionService extends Service {
             removeHud();
     }
 
-    /// "High Performance · Fan Smart" for the HUD (AYN / Retroid only; empty elsewhere)
+    /// "High Performance · Fan Smart · CPU Medium" for the HUD (AYN / Retroid only; empty elsewhere)
     private String profileLine() {
         StringBuilder b = new StringBuilder();
-        String perf = DeviceControl.perfName(this), fan = DeviceControl.fanName(this);
+        String perf = DeviceControl.perfName(this), fan = DeviceControl.fanName(this), uc = Underclock.activeLabel();
         if (!perf.isEmpty()) b.append(perf);
         if (!fan.isEmpty()) b.append(b.length() > 0 ? " · " : "").append("Fan ").append(fan);
+        if (!uc.isEmpty()) b.append(b.length() > 0 ? " · " : "").append("CPU ").append(uc);
         return b.toString();
     }
 

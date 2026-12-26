@@ -535,3 +535,20 @@ Format: `## YYYY-MM-DD — Title` · **Decision** · **Why** · **Alternatives c
 
 ## 2026-12-26 — Unit tests run four at a time
 - **Decision:** `tools/test.ps1` runs four suites side by side, each with its own process and result file. Same suites, same totals; about 2 s.
+
+## 2026-12-26 — Background commands must let go of PServer's pipe
+- **Decision:** `Privileged.runScript` starts scripts as `{ sh NAME </dev/null >/dev/null 2>&1 & }`, and commands asked for on Qt's thread run on the worker thread.
+- **Why:** immersive mode froze DeckOS. `cd X && sh y >/dev/null 2>&1 &` leaves a subshell that still holds the pipe, and PServer answers only when every holder has ended. Immersive's watcher never ends. Qt's thread isn't Android's main thread, so the old "not on the main thread" check let it wait.
+- **Checked:** on PC with a shell, the old form held the caller for the whole script (6.1 s of 6 s), the new one 0.05 s. The device itself is still to confirm.
+
+## 2026-12-26 — Underclocking back, ported from ClusterTune 1.5.0
+- **Decision:** the C++/Java port again, brought up to 1.5.0, rather than steering the ClusterTune app through its new external API.
+- **Why:** it works without a second app, and Quick Access, the overlay and boot already use it. The likely reason the first port "didn't work well" is fixed upstream and here: the CPU minimums stayed writable, so the firmware raised them over the cap.
+- **Alternatives:** the external API (`docs/clustertune-port.md`).
+
+## 2026-12-26 — Apps join collections without a library reload
+- **Decision:** Library › Other uses the app's library entry (`UserCollections::appGame`), also one that left the library because its collections are hidden; `add()` brings that one back in place (`ApiObject::addGame`). Only apps without an entry (hidden themselves, or just installed) need a reload, which comes back to the Other tab.
+
+## 2026-12-26 — Opening a folder on Android
+- **Decision:** `ACTION_VIEW` on the folder's `com.android.externalstorage.documents` address with the directory type. Android's Files app opens it; other file managers may offer themselves.
+- **Limit:** a file can't be preselected, and a device without such an app gets a message with the path.

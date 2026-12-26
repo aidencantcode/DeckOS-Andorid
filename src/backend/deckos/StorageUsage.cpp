@@ -17,7 +17,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
+#include <QDesktopServices>
 #include <QFileInfo>
+#include <QUrl>
 #include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -281,6 +283,43 @@ void StorageUsage::refresh()
 }
 
 QObject* StorageUsage::game(const QString& key) const { return m_games.value(key).data(); }
+
+QVariantList StorageUsage::foldersOf(QObject* obj) const
+{
+    QVariantList out;
+    auto game = qobject_cast<model::Game*>(obj);
+    if (!game)
+        return out;
+    QStringList seen;
+    const bool pc_game = m_goldberg && m_goldberg->isSteamGame(game);
+    const auto add = [&](const QString& dir, const char* kind) {
+        if (dir.isEmpty() || seen.contains(dir) || !QFileInfo(dir).isDir())
+            return;
+        seen << dir;
+        out << QVariantMap { { QStringLiteral("path"), dir }, { QStringLiteral("kind"), QString::fromLatin1(kind) } };
+    };
+    if (pc_game)
+        add(m_goldberg->gameFolder(game), "install");
+    for (const model::GameFile* f : game->filesModel()->entries()) {
+        if (!f->hasUri() && !f->path().isEmpty())
+            add(QDir::cleanPath(f->fileinfo().absolutePath()), pc_game ? "shortcut" : "rom");
+    }
+    return out;
+}
+
+QString StorageUsage::openFolder(const QString& path)
+{
+    if (!QFileInfo(path).isDir())
+        return tr("This folder isn't there any more: %1").arg(path);
+#ifdef Q_OS_ANDROID
+    const bool opened = QAndroidJniObject::callStaticMethod<jboolean>("com/deckos/media/Packages", "openFolder",
+        "(Landroid/content/Context;Ljava/lang/String;)Z",
+        QtAndroid::androidContext().object(), QAndroidJniObject::fromString(path).object<jstring>());
+#else
+    const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+#endif
+    return opened ? QString() : tr("No file manager here could open it. The folder is %1").arg(path);
+}
 
 void StorageUsage::forget(const QString& key)
 {

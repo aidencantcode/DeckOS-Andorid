@@ -9,4 +9,5 @@ SUBDIRS += \
     ingame \
     ramatcher \
     romlibrary \
+    underclock \
     usercollections \

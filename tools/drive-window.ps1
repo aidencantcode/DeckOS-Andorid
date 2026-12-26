@@ -3,7 +3,7 @@
 # Launches an exe, posts a key script to its main window and captures screenshots.
 # Steps: "type:Some text" (characters), "key:F1", "key:DOWN", "key:RETURN", "wait:1500", "shot:name", "tap:F1:80" (press, then wait 80 ms),
 #        "min", "restore" (minimize / bring back the window, like leaving and returning on Android),
-#        "click:x;y" and "wheel:x;y;notches" (mouse, client pixels; work without keyboard focus)
+#        "click:x;y", "hold:x;y" (a long press) and "wheel:x;y;notches" (mouse, client pixels; work without keyboard focus)
 param([string]$Exe, [string]$WorkDir, [string]$OutDir, [string[]]$Steps, [int]$StartupSeconds = 6)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -88,9 +88,9 @@ try {
                 $wp = [int64](($delta -band 0xFFFF) -shl 16); $lp = [int64]((($pt.Y -band 0xFFFF) -shl 16) -bor ($pt.X -band 0xFFFF))
                 [void][W32]::PostMessage($h, 0x020A, [IntPtr]$wp, [IntPtr]$lp); Start-Sleep -Milliseconds 400   # WM_MOUSEWHEEL
             }
-            'click' {  # x,y in client pixels
+            { $_ -in 'click', 'hold' } {  # x,y in client pixels; hold: a long press
                 $xy = $arg -split ';'; $lp = ([int]$xy[1] -shl 16) -bor [int]$xy[0]
-                [void][W32]::PostMessage($h, 0x0201, [IntPtr]1, [IntPtr]$lp); Start-Sleep -Milliseconds 50
+                [void][W32]::PostMessage($h, 0x0201, [IntPtr]1, [IntPtr]$lp); Start-Sleep -Milliseconds $(if ($kind -eq 'hold') { 1100 } else { 50 })
                 [void][W32]::PostMessage($h, 0x0202, [IntPtr]0, [IntPtr]$lp); Start-Sleep -Milliseconds 400
             }
         }

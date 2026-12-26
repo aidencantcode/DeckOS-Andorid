@@ -48,6 +48,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
+        anchors.margins: -1000 // past the page's own edges: Settings' list and top are dimmed too
         color: "#c0000000"
         MouseArea { anchors.fill: parent; onClicked: menu.close() }
     }
@@ -87,16 +88,29 @@ FocusScope {
                     readonly property var row: menu.rows[index] || ({})
                     readonly property bool sel: menu.current === index
                     width: column.width
-                    height: 70
+                    height: row.desc ? 88 : 70
                     color: sel ? (row.danger ? "#b3322a" : "#3d4450") : "transparent"
-                    Text {
+                    Column {
                         x: 34; width: parent.width - 68
                         anchors.verticalCenter: parent.verticalCenter
-                        text: row.label || ""
-                        color: row.danger && !sel ? "#ff5a52" : "white"
-                        font.family: bold.name
-                        font.pixelSize: 24
-                        elide: Text.ElideRight
+                        spacing: 4
+                        Text {
+                            width: parent.width
+                            text: row.label || ""
+                            color: row.danger && !sel ? "#ff5a52" : "white"
+                            font.family: bold.name
+                            font.pixelSize: 24
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            width: parent.width
+                            visible: !!row.desc
+                            text: row.desc || ""
+                            color: sel ? "#c7ccd3" : "#a0a5ab"
+                            font.family: bold.name
+                            font.pixelSize: 17
+                            elide: Text.ElideMiddle
+                        }
                     }
                     MouseArea { anchors.fill: parent; onClicked: menu.pick(index) }
                 }

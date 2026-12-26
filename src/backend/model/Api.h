@@ -60,6 +60,8 @@ public:
     void removeCollection(model::Collection*);
     /// DECKOS: a game whose files were just deleted leaves All games and every collection at once (an
     /// emptied collection goes too); the object stays, parented here, as after a reload
+    /// DECKOS: a game that was left out of the library (all its collections hidden) joins it
+    void addGame(model::Game*);
     void removeGame(model::Game*);
     /// DECKOS: after a collection was renamed: the list sorted again (and its views rebuilt)
     void sortCollections();
@@ -105,6 +107,8 @@ private slots:
     void onGameFileLaunchRequested();
 
 private:
+    void adoptGame(model::Game*);
+
     // game launching
     model::GameFile* m_launch_game_file;
 

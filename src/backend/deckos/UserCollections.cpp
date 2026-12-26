@@ -575,6 +575,41 @@ QString UserCollections::existingName(const QString& name) const
     return {};
 }
 
+QObject* UserCollections::appGame(const QString& package) const
+{
+    if (!m_api || package.isEmpty())
+        return nullptr;
+    const QString key = QStringLiteral("uri:android:") + package;
+    for (model::Game* const game : m_api->allGames()->entries()) {
+        if (GameOverrides::keyFor(*game) == key)
+            return game;
+    }
+    const QMutexLocker lock(&m_lock);
+    for (const QPointer<model::Game>& game : m_coll_hidden_objects) {
+        if (game && GameOverrides::keyFor(*game) == key)
+            return game.data();
+    }
+    return nullptr;
+}
+
+QVariantList UserCollections::forApp(const QString& package) const
+{
+    const QString key = QStringLiteral("uri:android:") + package;
+    QVariantList out;
+    for (const QVariant& v : allCollections()) {
+        QVariantMap row = v.toMap();
+        if (row.value(QStringLiteral("hidden")).toBool())
+            continue;
+        const QMutexLocker lock(&m_lock);
+        const Entry* e = entry(row.value(QStringLiteral("name")).toString());
+        const bool member = e && e->keys.contains(key);
+        row.insert(QStringLiteral("member"), member);
+        row.insert(QStringLiteral("mine"), member);
+        out << row;
+    }
+    return out;
+}
+
 QString UserCollections::add(QObject* obj, const QString& name)
 {
     auto game = qobject_cast<model::Game*>(obj);
@@ -590,7 +625,8 @@ QString UserCollections::add(QObject* obj, const QString& name)
         return tr("This game has no file, so it can't be put in a collection");
 
     model::Collection* coll = collection(clean);
-    if (!coll)
+    const bool to_hidden = !coll && hiddenCollection(clean);
+    if (to_hidden)
         coll = hiddenCollection(clean); // hidden: the game goes in, the collection stays hidden
     if (coll && has_collection(*game, coll))
         return {}; // already in it
@@ -618,6 +654,14 @@ QString UserCollections::add(QObject* obj, const QString& name)
         m_api->addCollection(coll);
     }
     game->addCollection(coll);
+    if (!to_hidden && !m_api->allGames()->contains(game)) {
+        // it was only in hidden collections, so left out of the library: one that's shown brings it back
+        m_api->addGame(game);
+        const QMutexLocker lock(&m_lock);
+        m_coll_hidden_objects.erase(std::remove(m_coll_hidden_objects.begin(), m_coll_hidden_objects.end(), game), m_coll_hidden_objects.end());
+        m_coll_hidden_games.erase(std::remove_if(m_coll_hidden_games.begin(), m_coll_hidden_games.end(),
+            [&key](const HiddenGame& h) { return h.key == key; }), m_coll_hidden_games.end());
+    }
     Log::info(LOGTAG, LOGMSG("`%1` put in your collection `%2`").arg(game->title(), coll_name));
     emit changed(game);
     return {};

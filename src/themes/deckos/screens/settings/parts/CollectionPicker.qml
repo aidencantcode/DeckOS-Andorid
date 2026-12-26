@@ -10,9 +10,12 @@ FocusScope {
     visible: false
 
     property var game: null
+    property var app: null // Library › Other: { package, title }; game is its library entry, if it has one
     property var rows: []
     property string message: ""
     property bool messageIsError: false
+
+    readonly property string noun: app ? "app" : "game"
 
     signal closed()
 
@@ -21,7 +24,15 @@ FocusScope {
 
     function open(g) {
         // the Library hands over a sorted model's row (its fields, the game itself in modelData)
-        game = g && g.modelData ? g.modelData : g
+        app = null
+        start(g && g.modelData ? g.modelData : g)
+    }
+    function openApp(a) {
+        app = a
+        start(store ? store.appGame(a.package) : null)
+    }
+    function start(g) {
+        game = g
         message = ""
         refresh("")
         list.currentIndex = 0
@@ -32,12 +43,14 @@ FocusScope {
         if (!visible) return
         visible = false
         game = null
+        app = null
         closed()
     }
 
     // reloads the rows, keeping the selection on `keepName` when it's still there
     function refresh(keepName) {
-        rows = store && game ? store.forGame(game) : []
+        rows = !store ? [] : game ? store.forGame(game)
+             : app ? store.forApp(app.package) : []
         if (keepName !== "") {
             for (var i = 0; i < rows.length; i++) {
                 if (rows[i].name.toLowerCase() === keepName.toLowerCase()) { list.currentIndex = i; return }
@@ -51,17 +64,31 @@ FocusScope {
         messageIsError = !!isError
     }
 
+    // "" when done, else what's wrong
+    function put(name) {
+        if (game) return store.add(game, name)
+        // an app the library doesn't have (hidden, or installed since it was read): the library is read
+        // again, which builds the theme anew - and comes back to this tab (theme.qml)
+        api.memory.set("libraryReturnContext", { tab: 3 })
+        api.memory.set("returnToSettings", { library: true, at: Date.now() })
+        var err = store.showInCollection("uri:android:" + app.package, name)
+        if (err !== "") { api.memory.unset("returnToSettings"); api.memory.set("libraryReturnContext", null) }
+        return err
+    }
+
     function activate(i) {
-        if (!store || !game) return
+        if (!store || !game && !app) return
         if (i >= rows.length) {
             nameEntry.open("")
             return
         }
         var r = rows[i]
         if (!r.member) {
-            var err = store.add(game, r.name)
+            var err = put(r.name)
             if (err !== "") say(err, true)
             else say("Added to " + r.name, false)
+        } else if (r.mine && !game) {
+            say("It is in " + r.name + " already. It shows there once the library has it", false)
         } else if (r.mine) {
             store.remove(game, r.name)
             say("Taken out of " + r.name, false)
@@ -75,9 +102,9 @@ FocusScope {
         var clean = name.replace(/\s+/g, " ").trim()
         if (clean === "") { say("No new collection: the name was empty", true); return }
         var existing = store.existingName(clean)
-        var err = store.add(game, clean)
+        var err = put(clean)
         if (err !== "") { say(err, true); return }
-        say(existing !== "" ? "Added to " + existing + " (it was there already)" : "Made " + clean + " and added the game", false)
+        say(existing !== "" ? "Added to " + existing + " (it was there already)" : "Made " + clean + " and added the " + noun, false)
         refresh(existing !== "" ? existing : clean)
     }
 
@@ -122,7 +149,7 @@ FocusScope {
     }
     Text {
         id: gameText
-        text: picker.game ? picker.game.title : ""
+        text: picker.app ? picker.app.title : picker.game ? picker.game.title : ""
         color: (typeof theme !== "undefined" && theme ? theme.accent : "#1a9fff")
         font.pixelSize: 30
         font.family: bold.name
@@ -137,7 +164,7 @@ FocusScope {
     Text {
         id: hintText
         text: picker.message !== "" ? picker.message
-            : "A puts the game in a collection or takes it out. Your collections show in the Library's Collections tab."
+            : "A puts the " + picker.noun + " in a collection or takes it out. Your collections show in the Library's Collections tab."
         color: picker.message === "" ? "lightgray" : (picker.messageIsError ? "#F2A73B" : "#7FD36B")
         font.pixelSize: 24
         font.family: bold.name

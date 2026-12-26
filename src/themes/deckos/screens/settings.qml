@@ -123,7 +123,7 @@ FocusScope {
         Rectangle {
             id: background
             anchors.fill: parent
-            color: theme.hasCustomBackground ? "transparent" : "#1b1c21"
+            color: theme.hasCustomBackground ? "transparent" : "#1a1c21" // DECKOS: Steam's own colours
         }
 
         Row {
@@ -136,7 +136,7 @@ FocusScope {
                 id: left
                 width: parent.width * 0.22
                 height: parent.height
-                color: "#2f3136"
+                color: "#2b2d33"
 
                 property var buttons: []
 
@@ -278,6 +278,7 @@ FocusScope {
                         ["Profile",       "F", "settings/profile.qml"],
                         ["Sound",         "S", "settings/sound.qml"],
                         ["Overlay",       "4", "settings/ingame.qml"], /* DECKOS: in-game menu + performance overlay */
+                        ["Underclocking", "|", "settings/underclock.qml"], /* DECKOS: ClusterTune built in */
                         ["High Contrast", "●", "settings/highcontrast.qml"],
                         ["Customization", "☆", "settings/customization.qml"],
                         ["Controller",    "G", "settings/controller.qml"],
@@ -298,7 +299,7 @@ FocusScope {
                 width: parent.width * 0.78
                 height: parent.height - topBar.height
                 anchors.verticalCenter: parent.verticalCenter
-                color: theme.hasCustomBackground ? "transparent" : "#1b1c21"
+                color: theme.hasCustomBackground ? "transparent" : "#1a1c21"
                 clip: false // ВАЖНО: обрезает контент при анимации за пределами зоны
 
                 Loader {
@@ -484,9 +485,8 @@ FocusScope {
 
         Rectangle {
             anchors.fill: parent
-            color: leftBar.isOpen || topButtonsRow.focus
-                   ? Qt.rgba(0, 0, 0, 1.0)
-                   : Qt.rgba(0, 0, 0, 0.85)
+            // DECKOS: no bar at all, like Steam's Settings: the list and the page run up to the edge
+            color: leftBar.isOpen ? Qt.rgba(0, 0, 0, 1.0) : Qt.rgba(0, 0, 0, 0)
             Behavior on color { ColorAnimation { duration: 200 } }
             z: -1
         }
@@ -811,13 +811,17 @@ FocusScope {
         GaussianBlur {
             anchors.fill: parent; source: bottomAreaSource
             radius: 150; samples: 64; transparentBorder: false
-            visible: theme.glassBars && !theme.highContrastBottomBar
+            visible: theme.glassBars && theme.hasCustomBackground && !theme.highContrastBottomBar
         }
+        // DECKOS: Steam's bar here is the page's blue-grey, darker, and a touch lighter under the list
         Rectangle {
-            anchors.fill: parent; color: "black"
-            opacity: theme.highContrastBottomBar ? 1.0
-                     : (leftBar.isOpen || root.closeMenuVisible || root.optionsMenuVisible ? 0.9 : (theme.glassBars ? 0.6 : 0.86))
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            anchors.fill: parent
+            opacity: theme.hasCustomBackground && !theme.highContrastBottomBar ? 0.8 : 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0;   color: theme.highContrastBottomBar ? "black" : "#151619" }
+                GradientStop { position: 0.4; color: theme.highContrastBottomBar ? "black" : "#0d0e10" }
+            }
         }
 
         // Кнопка MENU

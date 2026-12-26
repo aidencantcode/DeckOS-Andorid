@@ -118,6 +118,7 @@ public final class Session {
             sBackground = false;
             resetPlayTime();
             sGameLaunched = true;
+            Underclock.again(sApp, 6000); // firmware may set its own limits as an app opens
             // GoldBerg (offline Steam achievements): the popup watches this game's unlock files
             AchievementPopup.start(o.optJSONObject("goldberg"));
             GameProcess.start();
@@ -363,29 +364,26 @@ public final class Session {
         return sApp == null ? "" : DeviceControl.deviceInfo(sApp);
     }
 
-    /// Underclocking left DeckOS in 0.2.3. A profile applied by an older version would stay until the next
-    /// restart with no page to undo it: its stock script runs once, then its settings go.
-    private static void dropUnderclock() {
-        if (sApp == null || !prefs().contains("uc_steps"))
-            return;
-        try {
-            String script = "";
-            org.json.JSONArray steps = new JSONObject(prefs().getString("uc_steps", "{}")).optJSONArray("steps");
-            for (int i = 0; steps != null && i < steps.length(); i++) {
-                JSONObject step = steps.optJSONObject(i);
-                if (step != null && "stock".equals(step.optString("id")))
-                    script = step.optString("script", "");
-            }
-            if (!"stock".equals(prefs().getString("uc_active", "stock")) && !script.isEmpty()) {
-                if (!Privileged.available() || !Privileged.runScript(sApp, "underclock.sh", script))
-                    return; // tried again next time
-                Log.i(TAG, "underclocking was removed: clocks back to stock");
-            }
-        }
-        catch (Exception e) {
-            Log.w(TAG, "underclock clean-up: " + e);
-        }
-        prefs().edit().remove("uc_steps").remove("uc_active").remove("uc_active_label").remove("uc_active_script").apply();
+    // --- underclocking (C++ deckos/Underclock owns the profiles; see Underclock.java) ---
+
+    /// Quick Access's steps and the restart setting, as JSON with ready-made scripts
+    public static void setUnderclockSteps(String json) {
+        if (sApp != null) prefs().edit().putString(Underclock.PREF_STEPS, json == null ? "{}" : json).apply();
+    }
+
+    /// the applied profile's current script, run again after a restart
+    public static void setUnderclockBootScript(String id, String script) {
+        if (sApp != null && id != null && id.equals(Underclock.activeId()))
+            prefs().edit().putString(Underclock.PREF_ACTIVE_SCRIPT, script == null ? "" : script).apply();
+    }
+
+    /// applies a profile (DeckOS's settings page); false if PServer / root couldn't be reached
+    public static boolean runUnderclock(String id, String name, String label, String script) {
+        return sApp != null && Underclock.run(sApp, id, label, script);
+    }
+
+    public static String underclockActiveId() {
+        return sApp == null ? Underclock.STOCK : Underclock.activeId();
     }
 
     static void openSettings(Intent intent) {
@@ -450,7 +448,6 @@ public final class Session {
         PcKeyboard.hide();
         Immersive.onFrontendResumed(activity);
         checkShortcutService();
-        dropUnderclock();
         QuickAccessOverlay.hide();
         LaunchCover.hide();
         GameExit.onFrontendResumed();

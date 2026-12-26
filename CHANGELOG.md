@@ -3,6 +3,17 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+**Immersive mode no longer freezes DeckOS, and underclocking is back with ClusterTune 1.5.**
+- **Immersive mode froze DeckOS:** turning it on made the interface wait for a background job that never ends. It no longer waits, for this or any other command it gives the AYN / Retroid service or root.
+- **Underclocking is back** (Settings › Underclocking, and the slider in Quick Access › Performance), now based on ClusterTune 1.5.0:
+  - A profile can also set each CPU cluster's **minimum clock** and **governor**, and the GPU's governor.
+  - Limits hold better: the minimum clocks are locked too, so the firmware can't raise them over your limit. The profile is applied again when a game starts, when the screen comes on and after a performance mode change.
+  - Stock gives back the device's own limits, governors and file permissions.
+  - Works with the AYN / Retroid service or root. Profiles still move to and from the ClusterTune app. If that app is installed, the page tells you to let only one of the two set limits.
+- **Settings and a game's Properties look like Steam's:** no black bar at the top, the list and page run up to the edge, and the bottom bar has Steam's dark blue-grey.
+- **Library › Other:** X on an app has **Add to collection…**, the same list as for games. It works with the Android collection hidden too.
+- **Newly installed apps** join the library at the next start. They could stay out until a full rescan, and removed ones could stay in.
+- **Open the ROM's folder** in the device's file manager: a game's Properties › Local Files, and Settings › Storage (A on a game). PC games also have their install folder there.
 
 ## 0.2.4 — 2026-12-26
 **Collections that stay, play time that is remembered, a PC keyboard over games, and a more Steam-like DeckOS.**

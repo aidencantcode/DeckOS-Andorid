@@ -27,6 +27,9 @@ HEADERS += \
     $$PWD/Community.h \
     $$PWD/Scraper.h \
     $$PWD/Trophies.h \
+    $$PWD/ClusterTunePresets.h \
+    $$PWD/Underclock.h \
+    $$PWD/UnderclockCore.h \
     $$PWD/Updates.h \
     $$PWD/UserCollections.h \
     $$PWD/Web.h \
@@ -54,6 +57,8 @@ SOURCES += \
     $$PWD/Community.cpp \
     $$PWD/Scraper.cpp \
     $$PWD/Trophies.cpp \
+    $$PWD/Underclock.cpp \
+    $$PWD/UnderclockCore.cpp \
     $$PWD/Updates.cpp \
     $$PWD/UserCollections.cpp \
     $$PWD/Web.cpp \

@@ -25,7 +25,7 @@ under CC0 (public domain) and supplied by the owner for the performance overlay;
 
 The performance / fan mode values and the system service protocol in `com/deckos/ingame/DeviceControl.java` and
 `Privileged.java` come from [ClusterTune](https://github.com/AurelioB/ClusterTune) by Aurelio Bernal, MIT License
-(`src/backend/deckos/ClusterTune-LICENSE.txt`). Its underclocking code was part of DeckOS until 0.2.2.
+(`src/backend/deckos/ClusterTune-LICENSE.txt`). So does Settings › Underclocking (ported from 1.5.0, see `docs/clustertune-port.md`).
 
 The Store's Recomps tab lists the public catalogue of [RecompLauncher](https://recomplauncher.com); every port is
 downloaded from its own project's GitHub release. Nothing of either is included here.

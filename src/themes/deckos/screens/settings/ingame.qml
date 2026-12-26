@@ -149,9 +149,12 @@ DeckSettingsPage {
                  next: function () { ingamePage.coverStep(1) }, prev: function () { ingamePage.coverStep(-1) } })
 
         r.push({ type: "section", label: "Device (AYN / Retroid)" })
-        r.push({ type: "info", label: "Performance mode and fan",
+        r.push({ type: "info", label: "Performance mode, fan and underclock",
                  desc: function () { return ig && ig.privileged ? "In the quick access menu's Performance tab"
                                                                : "Need the AYN / Retroid system service (PServer), which wasn't found" } })
+        r.push({ type: "button", label: "Underclocking profiles",
+                 desc: "ClusterTune is built in: its presets, your own profiles and ClusterTune files are in Settings › Underclocking",
+                 activate: function () { if (typeof theme !== "undefined" && theme) theme.openSettingsPage("settings/underclock.qml") } })
         r.push({ type: "button", label: "Device info",
                  desc: "Model, chip, system service, vendor settings and sensors - to check a new handheld",
                  enabled: function () { return !!ig },

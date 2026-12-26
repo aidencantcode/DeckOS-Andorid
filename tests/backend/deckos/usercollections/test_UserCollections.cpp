@@ -55,6 +55,7 @@ private slots:
     void add_and_remove_while_running();
     void hide_and_rename();
     void hidden_collections_hide_their_only_games();
+    void apps_join_collections();
 
 private:
     // a library with two GBA games (A, B) and one Android app (C)
@@ -288,6 +289,49 @@ void test_UserCollections::hidden_collections_hide_their_only_games()
     user.apply(collections, games);
     QCOMPARE(games.size(), size_t(3));
     QVERIFY(user.hiddenGames().isEmpty());
+}
+
+// Library › Other: an app is found by its package and put in a collection, also with "Android" hidden
+void test_UserCollections::apps_join_collections()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("collections.json"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("{\"hidden\":[\"Android\"]}");
+    file.close();
+
+    auto [collections, games] = library(dir);
+    model::ApiObject api(backend::CliArgs {});
+    deckos::UserCollections user(&api, path);
+    user.apply(collections, games);
+    api.setGameData(std::move(collections), std::move(games));
+    QCOMPARE(api.allGames()->count(), 2);
+    QCOMPARE(user.hiddenGames().size(), 1);
+
+    QVERIFY(!user.appGame(QStringLiteral("com.example.other")));
+    // installed since the last scan: its key waits in the collection
+    QCOMPARE(user.showInCollection(QStringLiteral("uri:android:com.example.other"), QStringLiteral("GBA")), QString());
+    const QVariantList rows = user.forApp(QStringLiteral("com.example.other"));
+    QCOMPARE(rows.size(), 1); // Android is hidden
+    QVERIFY(rows[0].toMap().value(QStringLiteral("member")).toBool());
+    QVERIFY(!user.forApp(QStringLiteral("com.example.new"))[0].toMap().value(QStringLiteral("member")).toBool());
+    auto* app = qobject_cast<model::Game*>(user.appGame(QStringLiteral("com.example.c")));
+    QVERIFY(app);
+    QSignalSpy reload(&user, &deckos::UserCollections::hiddenGamesChanged);
+    QCOMPARE(user.add(app, QStringLiteral("Tools")), QString());
+    QCOMPARE(reload.count(), 0); // in place
+    QCOMPARE(api.allGames()->count(), 3);
+    QVERIFY(user.hiddenGames().isEmpty());
+    QCOMPARE(user.appGame(QStringLiteral("com.example.c")), app);
+    QCOMPARE(names(api.collections()), (QStringList { QStringLiteral("GBA"), QStringLiteral("Tools") }));
+
+    // once more: already there, and out again
+    QCOMPARE(user.add(app, QStringLiteral("tools")), QString());
+    QCOMPARE(api.allGames()->count(), 3);
+    QVERIFY(user.remove(app, QStringLiteral("Tools")));
+    QCOMPARE(names(api.collections()), QStringList { QStringLiteral("GBA") });
 }
 
 

@@ -51,6 +51,10 @@ public:
     Q_INVOKABLE void loadApps();
     /// the game of an item, null when it is gone
     Q_INVOKABLE QObject* game(const QString& key) const;
+    /// DECKOS: the folders a game is in: [{ path, kind ("rom", or a PC game's "install" and "shortcut") }]
+    Q_INVOKABLE QVariantList foldersOf(QObject* game) const;
+    /// shows a folder in the device's file manager. "" when done, else what's wrong
+    Q_INVOKABLE QString openFolder(const QString& path);
     /// an item was deleted: out of the list, its space free
     Q_INVOKABLE void forget(const QString& key);
     Q_INVOKABLE void openApp(const QString& package);

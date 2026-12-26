@@ -1914,6 +1914,7 @@ function toggleSortMenu() {
                 height: parent.height
                 onUp: { sNav.stop(); sNav.play(); root.goToZone(1) }
                 onMenuOpenChanged: root.otherMenuOpen = menuOpen
+                onCollect: collectionPicker.openApp(app)
             }
         }
     }

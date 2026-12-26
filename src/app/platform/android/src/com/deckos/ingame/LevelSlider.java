@@ -1,6 +1,6 @@
 // DeckOS - in-game layer
 // Steam's "Performance Overlay Level" slider: OFF 1 2 3 4. D-pad left/right (or a tap) changes it.
-// Also used with other labels: performance mode, fan, overlay scale.
+// Also used with other labels: performance mode, fan, underclock, overlay scale.
 
 package com.deckos.ingame;
 

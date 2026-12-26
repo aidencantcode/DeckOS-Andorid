@@ -29,6 +29,9 @@
 #include "types/AssetType.h"
 
 #include <QCryptographicHash>
+#ifdef Q_OS_ANDROID
+#include <QtAndroidExtras/QAndroidJniObject>
+#endif
 #include <QDate>
 #include <QDir>
 #include <QDirIterator>
@@ -288,6 +291,14 @@ QString GameDataCache::buildFingerprint(
     for (const QString& dir : sctx.root_game_dirs())
         add_folder_fingerprints(game_folders, dir);
     root[QStringLiteral("game_folders")] = game_folders;
+
+#ifdef Q_OS_ANDROID
+    // DECKOS: so do installed and removed apps (an app installed since the last full scan stayed out)
+    if (provider_ids.contains(QStringLiteral("androidapps"))) {
+        root[QStringLiteral("apps")] = QAndroidJniObject::callStaticObjectMethod(
+            "org/pegasus_frontend/android/MainActivity", "launcherApps", "()Ljava/lang/String;").toString();
+    }
+#endif
 
     const QJsonDocument doc(root);
     const QByteArray hash = QCryptographicHash::hash(doc.toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex();

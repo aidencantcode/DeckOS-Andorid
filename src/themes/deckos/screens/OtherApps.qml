@@ -1,6 +1,6 @@
 // DECKOS: the Library's OTHER tab: every app on the device as a list (deckos.storage.apps). Yours first, then
 // at the bottom Android's own apps and the hidden ones that have no icon in a launcher. A opens an app,
-// X has the rest: Android's page, uninstall.
+// X has the rest: Add to collection, Android's page, uninstall.
 import QtQuick 2.15
 import "settings/parts"
 
@@ -13,6 +13,7 @@ FocusScope {
     onShowSystemChanged: api.memory.set("otherShowSystem", showSystem)
     readonly property bool menuOpen: menu.visible
     signal up()
+    signal collect(var app) // Add to collection…: the Library opens its picker
 
     readonly property var rows: {
         var mine = [], system = [], hidden = [], out = []
@@ -45,7 +46,10 @@ FocusScope {
         if (!r || r.head) return
         sAccept.stop(); sAccept.play()
         var o = []
-        if (r.launchable) o.push({ label: "Open", run: function () { st.openApp(r.package) } })
+        if (r.launchable) {
+            o.push({ label: "Open", run: function () { st.openApp(r.package) } })
+            o.push({ label: "Add to collection…", run: function () { page.collect(r) } })
+        }
         o.push({ label: "Android's app page", run: function () { st.openAppInfo(r.package) } })
         if (!r.system) o.push({ label: "Uninstall", danger: true, run: function () { st.uninstall(r.package) } })
         menu.show({ title: r.title, text: r.package + (r.size > 0 ? "  ·  " + sizeText(r.size) : ""), rows: o })

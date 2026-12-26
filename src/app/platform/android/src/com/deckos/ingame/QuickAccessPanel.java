@@ -6,7 +6,7 @@
 // Top bar (bell, Wi-Fi, battery, clock, avatar), a "now playing" strip with the play time and battery
 // time left, the icon rail on the left and the tab content:
 //   Notifications, Achievements (RetroAchievements, or GoldBerg for a Steam game), Friends, Quick Settings
-//   (Wi-Fi, Bluetooth), Performance (brightness, overlay level, AYN / Retroid performance mode, fan), Music,
+//   (Wi-Fi, Bluetooth), Performance (brightness, overlay level, AYN / Retroid performance mode, fan, underclock), Music,
 //   Overlay settings (scale, keep running, controller shortcut, frame rate, position), PC keyboard.
 // Controller: D-pad moves, A selects, B closes, L1/R1 switch tabs. Sizes are Steam Deck pixels
 // (screen height / 800) times the overlay scale, which can be changed live from the Overlay tab.
@@ -1054,7 +1054,8 @@ final class QuickAccessPanel extends FrameLayout {
             boolean write = DeviceControl.canWrite();
             if (DeviceControl.hasPerformanceModes(ctx)) {
                 LevelSlider perf = new LevelSlider(ctx, u, DeviceControl.PERF_LABELS, DeviceControl.perfIndex(ctx), i -> {
-                    if (DeviceControl.setPerf(i)) handler.postDelayed(() -> { if (tab == TAB_PERFORMANCE) rebuildKeeping(null); }, 700);
+                    if (DeviceControl.setPerf(i)) Underclock.again(ctx, 1500);
+                    handler.postDelayed(() -> { if (tab == TAB_PERFORMANCE) rebuildKeeping(null); }, 700);
                 });
                 perf.setEnabled(write);
                 sliderCard("Performance Mode", DeviceControl.perfName(ctx), perf);
@@ -1067,6 +1068,21 @@ final class QuickAccessPanel extends FrameLayout {
             if (!write)
                 note("Switching needs the AYN / Retroid system service (PServer) or root, and neither was found. The quick settings of the device still work.", Ui.DIM);
         }
+        // underclock profiles from DeckOS › Settings › Underclocking (ClusterTune built in)
+        if (Underclock.available()) {
+            final java.util.List<Underclock.Step> steps = Underclock.steps();
+            String[] labels = new String[steps.size()];
+            boolean custom = false;
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = steps.get(i).label;
+                custom = custom || "Custom".equals(labels[i]);
+            }
+            LevelSlider uc = new LevelSlider(ctx, u, labels, Underclock.index(steps), i -> Underclock.apply(ctx, steps.get(i)));
+            sliderCard("Underclock (CPU / GPU limit)", null, uc);
+            if (!custom)
+                note("Custom: make your own profile in DeckOS › Settings › Underclocking.", Ui.DIM);
+        }
+
         final boolean advanced = Session.prefs().getBoolean(Session.KEY_ADVANCED, false);
         addButton(advanced ? "Basic View" : "Advanced View", v -> {
             Session.prefs().edit().putBoolean(Session.KEY_ADVANCED, !advanced).apply();

@@ -360,9 +360,12 @@ Component.onCompleted: {
     pageLoader.show(-1, currentPage) // DECKOS: first page (the page host has no source binding)
     // DECKOS: Settings › Storage deleted a game, which reloaded the library and this theme: back there
     var back = api.memory.get("returnToSettings")
-    if (back && back.page) {
+    if (back && (back.page || back.library)) { // library: an app was put in a collection there (CollectionPicker)
         api.memory.unset("returnToSettings")
-        if (Date.now() - back.at < 60000) Qt.callLater(openSettingsPage, back.page)
+        if (Date.now() - back.at < 60000) {
+            if (back.library) Qt.callLater(openPage, 1)
+            else Qt.callLater(openSettingsPage, back.page)
+        }
     }
     Qt.callLater(importKeysIfChanged) // DECKOS: keys.txt
     prebuildTimer.start()

@@ -76,6 +76,13 @@ Item {
             var game = st.game(it.key)
             if (!game) return
             rows.push({ label: "Go to the game's page", run: function () { theme.currentGame = game; theme.openPage(8) } })
+            var folders = st.foldersOf(game)
+            for (var i = 0; i < folders.length; i++) (function (f) {
+                rows.push({ label: f.kind === "install" ? "Open the install folder" : f.kind === "shortcut" ? "Open the shortcut's folder" : "Open the ROM's folder", desc: f.path, run: function () {
+                    var err = st.openFolder(f.path)
+                    if (err !== "") menu.show({ title: "Not opened", text: err, rows: [] })
+                } })
+            })(folders[i])
             rows.push({ label: "Delete from this device…", danger: true, run: function () { askDelete(it) } })
         }
         menu.show({ title: it.title, text: line, rows: rows })

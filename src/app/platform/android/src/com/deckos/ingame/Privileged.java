@@ -1,7 +1,7 @@
 // DeckOS - in-game layer
 // Privileged commands through "PServer", the command runner that AYN and Retroid firmware ship as the
 // system service "PServerBinder" (no root, Shizuku or permission needed). It's how DeckOS switches the
-// vendor performance / fan modes and reads the frame counter.
+// vendor performance / fan modes, writes CPU and GPU limits (underclocking) and reads the frame counter.
 //
 // Protocol (documented by ClusterTune, MIT, from the AYN Thor's /system/bin/pservice; checked
 // 2026-11-25): transaction code 0, flags 0, no interface token; Parcel = int32 count (2), the shell
@@ -63,18 +63,24 @@ final class Privileged {
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /// Runs one short shell command (fire-and-forget). False if it couldn't be sent.
-    /// From the interface's thread it is handed to a worker: PServer can hold the caller until the command
+    /// From an interface thread (Android's or Qt's) it is handed to a worker: PServer can hold the caller until the command
     /// has finished, and `su` has to be started first - that froze Quick Access for seconds.
     static boolean run(String command) {
         if (command == null || command.isEmpty() || command.indexOf('\0') >= 0)
             return false;
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+        if (onInterfaceThread()) {
             if (!available())
                 return false;
             WORK.execute(() -> runNow(command));
             return true;
         }
         return runNow(command);
+    }
+
+    /// Android's main thread, or the one Qt draws DeckOS from ("qtMainLoopThread"; it has no looper)
+    private static boolean onInterfaceThread() {
+        return android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+            || Thread.currentThread().getName().startsWith("qtMain");
     }
 
     private static boolean runNow(String command) {
@@ -203,8 +209,11 @@ final class Privileged {
             return false;
         script.setReadable(true, false);
         script.setExecutable(true, false);
-        // in the background of the privileged shell: a long script (a Wi-Fi scan) holds up nobody
-        return run("cd " + quote(d.getAbsolutePath()) + " && sh " + quote(name) + " >/dev/null 2>&1 &");
+        // in the background of the privileged shell: a long script (a Wi-Fi scan) holds up nobody. Only `sh`
+        // itself may be in the background, with nothing of the caller's open: "cd x && sh y >/dev/null &" left
+        // a shell behind that kept PServer's pipe open until the script ended - with immersive mode's watcher
+        // that was never, and DeckOS froze waiting for it (0.2.4)
+        return run("cd " + quote(d.getAbsolutePath()) + " && { sh " + quote(name) + " </dev/null >/dev/null 2>&1 & }");
     }
 
     /// An empty, DeckOS-owned file the privileged shell can write output into.
