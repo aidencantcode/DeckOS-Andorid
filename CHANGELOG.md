@@ -3,6 +3,8 @@
 One entry per build the owner tests. Newest first.
 
 ## Unreleased
+
+## 0.2.4 — 2026-12-26
 **Collections that stay, play time that is remembered, a PC keyboard over games, and a more Steam-like DeckOS.**
 - **Collections disappearing: the real cause is fixed.**
   - When the SD card wasn't ready yet at start, DeckOS took its systems for deleted, removed them and remembered that. Now they stay, and the library refreshes when the card is there.
